@@ -1,0 +1,444 @@
+--- original/A2D_test.sv
++++ corrected/A2D_test.sv
+@@ -31,23 +31,17 @@
+   logic full;
+   logic [18:0] bit_cnt;
+ 
+-  always_ff @(posedge clk) begin
++  // One-clock conversion request every 2^19 clocks.
++  always_ff @(posedge clk or negedge rst_n) begin
+       if (!rst_n) begin
+           bit_cnt <= 19'd0;
+-      end
+-      else begin
+-          //Assert full and loop back
+-          if (bit_cnt == {19{1'b1}}) begin
+-              full <= 1'b1;
+-              bit_cnt <= 19'd0;
+-          end
+-          //Update normally
+-          else begin
+-              bit_cnt <= bit_cnt + 1;
+-          end
++          full <= 1'b0;
++      end else begin
++          bit_cnt <= bit_cnt + 19'd1;
++          full <= &bit_cnt;
+       end
+   end
+-  
++
+   ////////////////////////////////////////////////////////////////
+   // Infer 2-bit counter to select which output to map to LEDs //
+   //////////////////////////////////////////////////////////////
+@@ -94,7 +88,7 @@
+   //////////////////////
+   // Instantiate DUT //
+   ////////////////////  
+-  A2D_Intf iDUT(.clk(clk),.rst_n(rst_n),.nxt(nxt),.lft_ld(lft_ld),
++  A2D_Intf iDUT(.clk(clk),.rst_n(rst_n),.nxt(full),.lft_ld(lft_ld),
+                 .rght_ld(rght_ld),.steer_pot(steer_pot),.batt(batt),
+ 				.SS_n(SS_n),.SCLK(SCLK),.MOSI(MOSI),.MISO(MISO));
+ 			   
+--- original/piezo_drv.sv
++++ corrected/piezo_drv.sv
+@@ -54,7 +54,7 @@
+     wire tmr_3sec_done;
+ 
+     //State control
+-    always_ff @(posedge clk) begin
++    always_ff @(posedge clk or negedge rst_n) begin
+         if (!rst_n)
+             state <= IDLE;
+         else
+@@ -62,9 +62,9 @@
+     end
+ 
+     localparam G6 = 18'd1568;
+-    localparam C7 = 18'd2093; // 2093 Hz = 24 Clock Cycles @ 50MHz
+-    localparam E7 = 18'd2637; // 2637 Hz = 19 Clock Cycles @ 50MHz
+-    localparam G7 = 18'd3136; // 3136 Hz = 16 Clock Cycles @ 50 MHz
++    localparam C7 = 18'd2093; // C7 frequency in Hz
++    localparam E7 = 18'd2637; // E7 frequency in Hz
++    localparam G7 = 18'd3136; // G7 frequency in Hz
+ 
+     localparam EIGHTH =     25'b1 << 23; // 2^23
+     localparam DOTTED =     (25'b11 << 22); // 2^23 + 2^22
+@@ -75,6 +75,12 @@
+     reg [24:0] note_dur;
+ 
+     logic ld_tmr;
++    logic too_fast_q;
++
++    // Detect entry into overspeed so it can interrupt any other mode.
++    always_ff @(posedge clk or negedge rst_n)
++        if (!rst_n) too_fast_q <= 1'b0;
++        else too_fast_q <= too_fast;
+ 
+     always_comb begin
+ 
+@@ -124,17 +130,17 @@
+             WAIT_3: begin
+ 
+                 
+-                if (~tmr_3sec_done) begin
++                if (too_fast) begin
++
++                    note_freq = G6;
++                    note_dur = EIGHTH;
++                    ld_note = 1;
++                    
++                    nxt_state = NOTE1;
++
++                end else if (~tmr_3sec_done) begin
+ 
+                     nxt_state = WAIT_3;
+-                    
+-                end else if (too_fast) begin
+-
+-                    note_freq = G6;
+-                    note_dur = EIGHTH;
+-                    ld_note = 1;
+-                    
+-                    nxt_state = NOTE1;
+ 
+                 end else if (batt_low) begin
+ 
+@@ -177,7 +183,7 @@
+                 end else if (batt_low) begin
+ 
+                     note_freq = E7;
+-                    note_dur = EIGHTH;
++                    note_dur = SIXTEENTH;
+                     ld_note = 1;
+ 
+                     nxt_state = NOTE2;
+@@ -213,7 +219,7 @@
+                 end else if (batt_low) begin
+ 
+                     note_freq = G7;
+-                    note_dur = HALF;
++                    note_dur = DOTTED;
+                     ld_note = 1;
+ 
+                     nxt_state = NOTE3;
+@@ -361,6 +367,16 @@
+ 
+         endcase
+ 
++        // Highest priority: restart at G6 when overspeed is first asserted.
++        // While it remains asserted, NOTE1 -> NOTE2 -> NOTE3 repeats.
++        if (too_fast && !too_fast_q) begin
++            note_freq = G6;
++            note_dur = EIGHTH;
++            ld_note = 1'b1;
++            ld_tmr = 1'b0;
++            nxt_state = NOTE1;
++        end
++
+     end
+ 
+     //Notes
+@@ -392,7 +408,7 @@
+ assign note_dur_done = ~(|note_dur_tmr);
+ 
+ // Note Duration Timer //
+-always_ff @(posedge clk) begin
++always_ff @(posedge clk or negedge rst_n) begin
+     
+     if (~rst_n) begin
+ 
+@@ -428,7 +444,7 @@
+ assign nxt_note_freq = (ld_note) ? note_freq : curr_note_freq;
+ 
+ // Note Frequency Register
+-always_ff @(posedge clk) begin
++always_ff @(posedge clk or negedge rst_n) begin
+     
+     if (~rst_n) begin
+ 
+@@ -443,7 +459,7 @@
+ end
+ 
+ // Frequency Timer
+-always_ff @(posedge clk) begin
++always_ff @(posedge clk or negedge rst_n) begin
+ 
+     if (~rst_n) begin
+ 
+@@ -458,7 +474,7 @@
+ end
+ 
+ // Wait 3 Seconds Timer
+-always_ff @(posedge clk) begin
++always_ff @(posedge clk or negedge rst_n) begin
+ 
+     if (~rst_n) begin
+ 
+@@ -497,4 +513,6 @@
+ assign piezo = (note_freq_tmr[25]);
+ assign piezo_n = ~piezo;
+ 
+-endmodule+endmodule
++
++`default_nettype wire
+--- original/A2D_Intf_tb.sv
++++ corrected/A2D_Intf_tb.sv
+@@ -1,53 +1,46 @@
+-module A2D_tb();
++`timescale 1ns/1ps
++module A2D_Intf_tb;
++  logic clk=0, rst_n=0, nxt=0;
++  wire SS_n,SCLK,MOSI,MISO;
++  wire [11:0] lft_ld,rght_ld,steer_pot,batt;
++  logic [11:0] expected[0:3];
++  integer i,j,frames=0;
+ 
+-logic clk, rst_n, SS_n, SCLK, MOSI, MISO;
+-logic nxt;
+-logic [11:0] lft_ld, rght_ld, steer_pot, batt;
++  A2D_Intf iDUT(.*);
++  ADC128S iADC(.clk(clk),.rst_n(rst_n),.SS_n(SS_n),
++    .SCLK(SCLK),.MOSI(MOSI),.MISO(MISO));
++  always #10 clk=~clk;
++  always @(negedge SS_n) if(rst_n) frames=frames+1;
+ 
+-A2D_Intf iDUT(
+-    .clk(clk),
+-    .rst_n(rst_n),
+-    .nxt(nxt),
+-    .lft_ld(lft_ld),
+-    .rght_ld(rght_ld),
+-    .steer_pot(steer_pot),
+-    .batt(batt),
+-    .SS_n(SS_n),
+-    .SCLK(SCLK),
+-    .MOSI(MOSI),
+-    .MISO(MISO)
+-);
+-
+-ADC128S ADC(
+-    .clk(clk),
+-    .rst_n(rst_n),
+-    .SS_n(SS_n),
+-    .SCLK(SCLK),
+-    .MOSI(MOSI),
+-    .MISO(MISO)
+-);
+-
+-initial begin
+-
+-    clk = 0;
+-    rst_n = 0;
+-
+-    nxt = 0;
+-
+-    @(posedge clk);
+-
+-    rst_n = 1;
+-
+-    @(posedge clk);
+-
+-    nxt = 1;
+-
+-    @(posedge clk);
+-
+-
+-
+-end
+-
+-always #10 clk = ~clk;
+-
+-endmodule+  initial begin
++    for(j=0;j<4;j=j+1) expected[j]=0;
++    repeat(4) @(negedge clk);
++    rst_n=1;
++    for(i=0;i<12;i=i+1) begin
++      @(negedge clk); nxt=1;
++      @(negedge clk); nxt=0;
++      // update marks the cycle in which the selected result is captured.
++      // This is an RTL testbench for A2D_Intf, not a flattened-netlist test.
++      wait(iDUT.update===1'b1);
++      @(posedge clk); #1;
++      if(frames!=2*(i+1)) $fatal(1,"Expected two SPI frames per conversion");
++      // The supplied ADC model starts at C00 and decrements by 10 hex
++      // after each pair of SPI frames; its low bits encode the channel.
++      case(i%4)
++        0: expected[0]=(12'hC00-i*16)|0;
++        1: expected[1]=(12'hC00-i*16)|4;
++        2: expected[2]=(12'hC00-i*16)|5;
++        3: expected[3]=(12'hC00-i*16)|6;
++      endcase
++      if({lft_ld,rght_ld,steer_pot,batt} !==
++         {expected[0],expected[1],expected[2],expected[3]})
++        $fatal(1,"Conversion %0d: got %h,%h,%h,%h; expected %h,%h,%h,%h",
++          i,lft_ld,rght_ld,steer_pot,batt,
++          expected[0],expected[1],expected[2],expected[3]);
++    end
++    $display("PASS: A2D interface, 12 conversions, all four channels and retained outputs");
++    $stop;
++    $finish;
++  end
++  initial begin #1000000; $fatal(1,"A2D test timeout"); end
++endmodule
+--- original/piezo_drv_tb.sv
++++ corrected/piezo_drv_tb.sv
+@@ -1,75 +1,93 @@
+-`timescale 1us/1ns
++`timescale 1ns/1ps
++module piezo_drv_tb;
++  logic clk=0,rst_n=0,batt_low=0,too_fast=0,en_steer=0;
++  wire piezo,piezo_n;
++  integer checks=0;
++  localparam integer EIGHTH=131072, SIXTEENTH=65536;
++  localparam integer DOTTED=196608, HALF=262144, REPEAT_WAIT=2343750;
++  piezo_drv #(.FAST_SIM(1)) iDUT(.*);
++  always #10 clk=~clk;
+ 
+-module piezo_drv_tb();
++  task automatic reset_dut;
++    @(negedge clk);
++    rst_n=0; batt_low=0; too_fast=0; en_steer=0;
++    repeat(3) @(negedge clk);
++    rst_n=1;
++    repeat(2) @(negedge clk);
++    if(piezo!==0 || piezo_n!==1 || iDUT.curr_note_freq!==0)
++      $fatal(1,"Expected silence after reset");
++  endtask
+ 
+-logic batt_low;
+-logic too_fast;
+-logic en_steer;
+-logic clk;
+-logic rst_n;
+-logic piezo;
+-logic piezo_n;
++  task automatic check_note(input integer state_number,frequency,duration);
++    if(iDUT.state!==state_number[3:0] ||
++       iDUT.curr_note_freq!==frequency[17:0] ||
++       iDUT.note_dur_tmr!==duration[24:0])
++      $fatal(1,"Expected state/frequency/duration %0d/%0d/%0d, got %0d/%0d/%0d",
++        state_number,frequency,duration,iDUT.state,
++        iDUT.curr_note_freq,iDUT.note_dur_tmr);
++    checks=checks+1;
++  endtask
+ 
+-piezo_drv #(.FAST_SIM(1)) iDUT(
+-    .batt_low(batt_low),
+-    .too_fast(too_fast),
+-    .en_steer(en_steer),
+-    .clk(clk),
+-    .rst_n(rst_n),
+-    .piezo(piezo),
+-    .piezo_n(piezo_n)
+-);
++  task automatic next_note;
++    wait(iDUT.note_dur_tmr==0);
++    @(posedge clk);
++    @(negedge clk);
++  endtask
+ 
+-initial begin
++  initial begin
++    reset_dut();
++    repeat(20) @(negedge clk);
++    if(piezo!==0 || piezo_n!==1) $fatal(1,"Idle must be silent");
+ 
+-    clk = 0;
+-    rst_n = 0;
++    en_steer=1; @(negedge clk);
++    check_note(2,1568,EIGHTH);
++    next_note(); check_note(3,2093,EIGHTH);
++    next_note(); check_note(4,2637,EIGHTH);
++    next_note(); check_note(5,3136,DOTTED);
++    next_note(); check_note(6,2637,SIXTEENTH);
++    next_note(); check_note(7,3136,HALF);
++    next_note();
++    if(iDUT.state!==1 || iDUT.tmr_3sec!==REPEAT_WAIT)
++      $fatal(1,"Wrong repeat wait after normal tune");
++    wait(iDUT.tmr_3sec==0);
++    @(posedge clk);
++    @(negedge clk); check_note(2,1568,EIGHTH);
++    $display("PASS: normal six-note sequence, durations and repeat wait");
+ 
+-    @(posedge clk);
++    reset_dut(); batt_low=1; @(negedge clk);
++    check_note(2,3136,HALF);
++    next_note(); check_note(3,2637,SIXTEENTH);
++    next_note(); check_note(4,3136,DOTTED);
++    next_note(); check_note(5,2637,EIGHTH);
++    next_note(); check_note(6,2093,EIGHTH);
++    next_note(); check_note(7,1568,EIGHTH);
++    next_note();
++    if(iDUT.state!==1) $fatal(1,"Battery warning should enter repeat wait");
++    $display("PASS: backwards sequence and reversed durations with en_steer=0");
+ 
+-    rst_n = 1;
+-//    batt_low = 0;
+-//    too_fast = 0;
+-//    en_steer = 1;
+-//
+-//    #1000000;
+-//
+-//    batt_low = 0;
+-//    too_fast = 0;
+-//    en_steer = 0;
+-//
+-//    #1000000;
+-//
+-//    batt_low = 0;
+-//    too_fast = 0;
+-//    en_steer = 1;
+-//
+-//    #1000000;
+-//
+-//    batt_low = 0;
+-//    too_fast = 0;
+-//    en_steer = 0;
+-//
+-//    #1000000;
+-//
+-//    batt_low = 1;
+-//    too_fast = 0;
+-//    en_steer = 1;
+-//
+-//    #1000000;
+-//
+-//    batt_low = 0;
+-//    too_fast = 0;
+-//    en_steer = 0;
+-//
+-//    #1000000;
++    too_fast=1; @(negedge clk); check_note(2,1568,EIGHTH);
++    en_steer=1;
++    repeat(2) begin
++      next_note(); check_note(3,2093,EIGHTH);
++      next_note(); check_note(4,2637,EIGHTH);
++      next_note(); check_note(2,1568,EIGHTH);
++    end
++    $display("PASS: immediate overspeed from wait and continuous priority over battery/steering");
+ 
+-    batt_low = 0;
+-    too_fast = 0;
+-    en_steer = 1;
++    reset_dut(); en_steer=1; @(negedge clk);
++    next_note(); next_note(); next_note(); check_note(5,3136,DOTTED);
++    too_fast=1; @(negedge clk); check_note(2,1568,EIGHTH);
++    $display("PASS: overspeed interrupts NOTE4 immediately");
+ 
+-end
+-
+-always #0.01 clk <= ~clk; // 50 MHz @ ns timestep
+-
+-endmodule+    // Assert reset away from a rising edge to check asynchronous reset.
++    #3; rst_n=0; #1;
++    if(iDUT.state!==0 || iDUT.curr_note_freq!==0 || piezo!==0)
++      $fatal(1,"Asynchronous reset failed");
++    $display("ALL PIEZO TESTS PASSED (%0d note checks)",checks);
++    $stop;
++    $finish;
++  end
++  always @(negedge clk)
++    if(rst_n && piezo_n!==~piezo) $fatal(1,"Piezo outputs are not complementary");
++  initial begin #180000000; $fatal(1,"Piezo test timeout"); end
++endmodule
