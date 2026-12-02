@@ -1,0 +1,66 @@
+read_file {
+    Segway.sv
+    PID.sv
+    SegwayMath.sv
+    balance_cntrl.sv
+    Auth_blk.sv
+    inert_intf.sv
+    inertial_integrator.sv
+    mtr_drv.sv
+    piezo_drv.sv
+    PWM11.sv
+    rst_synch.sv
+    SPI_main.sv
+    steer_en_SM.sv
+    steer_en.sv
+    UART_rx.sv
+    UART_tx.sv
+    }
+
+set current_design Segway
+
+# Constrain clock, 8ns period = 125MHz clock
+create_clock -name "clk" -period 8 -waveform { 0 1 } {clk}
+set_dont_touch_network [find port clk]
+
+# Constrain input timing, driver strength:
+
+set prim_inputs [remove_from_collection [all_inputs] [get_ports {clk rst_n}]]
+set_input_delay -clock clk 0.5 $prim_inputs
+# Drive all inputs as if it were a 2x1 NAND
+set_driving_cell -lib_cell NAND2x1_RVT -library saed32rvt_tt0p85v25c $prim_inputs
+# Drive strength in Mega-Ohms, we want high strength for rst
+set_drive 0.0001 rst_n
+
+# Set output timing and load
+
+# All outputs must be valid 0.3ns prior to rising edge
+set_output_delay -clock clk 0.3 [all_outputs]
+# Capacitive load, in 50 fF
+set_load 0.05 [all_outputs]
+
+# Set wire load and transition line
+
+# Model parasitic capacitence
+set_wire_load_model -name 16000 -library saed32rvt_tt0p85v25c
+# All nodes must transition at 0.15ns or faster
+set_max_transition 0.15 [current_design]
+
+# Compile
+compile -map_effort medium
+
+# flatten hierarchy
+ungroup -all -flatten
+compile -map_effort high
+
+# Reports
+check_design
+report_area
+report_timing -delay min
+report_timing -delay max
+report_area > area.rpt
+report_timing -delay min > timing_min.rpt
+report_timing -delay max > timing_max.rpt
+
+# Write Netlist
+write -format verilog Segway -output Segway.vg
