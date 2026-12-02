@@ -1,26 +1,9 @@
-read_file {
-    Segway.sv
-    PID.sv
-    SegwayMath.sv
-    balance_cntrl.sv
-    Auth_blk.sv
-    inert_intf.sv
-    inertial_integrator.sv
-    mtr_drv.sv
-    piezo_drv.sv
-    PWM11.sv
-    rst_synch.sv
-    SPI_main.sv
-    steer_en_SM.sv
-    steer_en.sv
-    UART_rx.sv
-    UART_tx.sv
-    }
+read_file { Segway.sv PID.sv SegwayMath.sv balance_cntrl.sv A2D_Intf.sv Auth_blk.sv inert_intf.sv inertial_integrator.sv mtr_drv.sv piezo_drv.sv PWM11.sv rst_synch.sv SPI_main.sv steer_en_SM.sv steer_en.sv UART_rx.sv UART_tx.sv }
 
 set current_design Segway
 
-# Constrain clock, 8ns period = 125MHz clock
-create_clock -name "clk" -period 8 -waveform { 0 1 } {clk}
+# Constrain clock, 3ns period = 333MHz clock
+create_clock -name "clk" -period 3 -waveform { 0 1 } {clk}
 set_dont_touch_network [find port clk]
 
 # Constrain input timing, driver strength:
