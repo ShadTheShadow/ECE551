@@ -87,9 +87,9 @@ module Segway(clk,RST_n,INERT_SS_n,INERT_MOSI,INERT_SCLK,
 		
 
   assign batt_low = (batt<BATT_THRES) ? 1'b1 : 1'b0;
-  /////////////////////////////////////
-  // Instantiate reset synchronizer //
-  /////////////////////////////////// 		
+  //////////////////////////////
+  // Instantiate piezo drive //
+  ////////////////////////////		
   piezo_drv #(fast_sim) iBUZZ(.clk(clk),.rst_n(rst_n),.en_steer(en_steer),.too_fast(too_fast),
               .batt_low(batt_low),.piezo(piezo),.piezo_n(piezo_n));
 				  

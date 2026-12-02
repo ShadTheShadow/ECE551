@@ -1,0 +1,20 @@
+# Compile of Auth_blk.sv was successful.
+# Compile of Auth_blk_tb.sv was successful.
+# 2 compiles, 0 failed with no errors.
+vsim -gui work.Auth_blk_tb
+# vsim -gui work.Auth_blk_tb 
+# Start time: 10:28:26 on Dec 02,2026
+# Loading sv_std.std
+# Loading work.Auth_blk_tb
+# Loading work.Auth_blk
+# ** Error: (vsim-3033) Instantiation of 'UART_rx' failed. The design unit was not found.
+#    Time: 0 ps  Iteration: 0  Instance: /Auth_blk_tb/iDUT File: C:/Users/crush/Documents/Projects/ECE551/Repo/ECE551/Ex22/Auth_blk.sv Line: 25
+#         Searched libraries:
+#             C:/Users/crush/Documents/Projects/ECE551/Repo/ECE551/Ex22/work
+# ** Error: (vsim-3033) Instantiation of 'UART_tx' failed. The design unit was not found.
+#    Time: 0 ps  Iteration: 0  Instance: /Auth_blk_tb File: C:/Users/crush/Documents/Projects/ECE551/Repo/ECE551/Ex22/Auth_blk_tb.sv Line: 21
+#         Searched libraries:
+#             C:/Users/crush/Documents/Projects/ECE551/Repo/ECE551/Ex22/work
+# Error loading design
+# End time: 10:28:27 on Dec 02,2026, Elapsed time: 0:00:01
+# Errors: 2, Warnings: 5
