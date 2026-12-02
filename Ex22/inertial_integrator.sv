@@ -1,10 +1,10 @@
 module inertial_integrator(
-    input clk, 
-    input rst_n, 
-    input vld,                      // high for one clock cycle when new inertial readings are valid
-    input signed [15:0] ptch_rt,    // 16-bit signed raw pitch rate from inertial sensor
-    input signed [15:0] AZ,         // will be used for sensor fusion  (acceleration in Z direction)
-    output signed [15:0] ptch       // fully compensated and “fused” 16-bit signed pitch
+    input wire clk, 
+    input wire rst_n, 
+    input wire vld,                      // high for one clock cycle when new inertial readings are valid
+    input wire signed [15:0] ptch_rt,    // 16-bit signed raw pitch rate from inertial sensor
+    input wire signed [15:0] AZ,         // will be used for sensor fusion  (acceleration in Z direction)
+    output wire signed [15:0] ptch       // fully compensated and “fused” 16-bit signed pitch
     );
 
     localparam PTCH_RT_OFFSET = 16'h0050;

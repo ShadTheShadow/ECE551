@@ -1,11 +1,11 @@
 module mtr_drv(clk,rst_n,lft_spd,rght_spd,OVR_I_lft,OVR_I_rght,PWM1_lft,
                PWM2_lft,PWM1_rght,PWM2_rght,OVR_I_shtdwn);
 			   
-  input clk,rst_n;
-  input [11:0] lft_spd, rght_spd;	// 12-bit signed (negative is reverse)
-  input OVR_I_lft, OVR_I_rght;
+  input wire clk,rst_n;
+  input wire [11:0] lft_spd, rght_spd;	// 12-bit signed (negative is reverse)
+  input wire OVR_I_lft, OVR_I_rght;
   
-  output PWM1_lft, PWM2_lft, PWM1_rght, PWM2_rght;
+  output wire PWM1_lft, PWM2_lft, PWM1_rght, PWM2_rght;
   output reg OVR_I_shtdwn;
   
   ////////////////////////////////////////////
@@ -31,7 +31,7 @@ module mtr_drv(clk,rst_n,lft_spd,rght_spd,OVR_I_lft,OVR_I_rght,PWM1_lft,
   wire ovr_I_blank_L;
   wire ovr_I_blank_R;
   
-  assign LED = {OVR_I_shtdwn,7'h00};
+  wire LED = {OVR_I_shtdwn,7'h00};
   
   ////////////////////////////////////////////////////
   // synchronize lft_spd & rght_spd with PWM cycle //
