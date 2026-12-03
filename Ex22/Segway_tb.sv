@@ -57,6 +57,33 @@ UART_tx iTX(.clk(clk),.rst_n(rst_n),.TX(RX_TX),.trmt(send_cmd),.tx_data(cmd),.tx
 ///////////////////////////////////
 rst_synch iRST(.clk(clk),.RST_n(RST_n),.rst_n(rst_n));
 
+///////////////////////////////////////////////////////////////
+// Standalone instances for focused mtr_drv and piezo_drv tests
+///////////////////////////////////////////////////////////////
+reg module_rst_n;
+reg signed [11:0] test_lft_spd, test_rght_spd;
+reg test_OVR_I_lft, test_OVR_I_rght;
+wire test_PWM1_lft, test_PWM2_lft, test_PWM1_rght, test_PWM2_rght;
+wire test_OVR_I_shtdwn;
+
+mtr_drv iMTR_TEST(
+    .clk(clk), .rst_n(module_rst_n),
+    .lft_spd(test_lft_spd), .rght_spd(test_rght_spd),
+    .OVR_I_lft(test_OVR_I_lft), .OVR_I_rght(test_OVR_I_rght),
+    .PWM1_lft(test_PWM1_lft), .PWM2_lft(test_PWM2_lft),
+    .PWM1_rght(test_PWM1_rght), .PWM2_rght(test_PWM2_rght),
+    .OVR_I_shtdwn(test_OVR_I_shtdwn)
+);
+
+reg test_batt_low, test_too_fast, test_en_steer;
+wire test_piezo, test_piezo_n;
+
+piezo_drv #(.FAST_SIM(1)) iPIEZO_TEST(
+    .batt_low(test_batt_low), .too_fast(test_too_fast),
+    .en_steer(test_en_steer), .clk(clk), .rst_n(module_rst_n),
+    .piezo(test_piezo), .piezo_n(test_piezo_n)
+);
+
 /////////////////////////////////////////////
 // Tasks for Auth_blk, balance_cntrl tests //
 /////////////////////////////////////////////
@@ -75,9 +102,19 @@ task Initialize;
 		batt = 12'hFFF;
 		OVR_I_lft = 0;
 		OVR_I_rght = 0;
+        module_rst_n = 0;
+        test_lft_spd = 0;
+        test_rght_spd = 0;
+        test_OVR_I_lft = 0;
+        test_OVR_I_rght = 0;
+        test_batt_low = 0;
+        test_too_fast = 0;
+        test_en_steer = 0;
 		repeat (2) @(negedge clk);
 		RST_n = 1;
 		repeat (10) @(negedge clk);
+        module_rst_n = 1;
+        repeat (5) @(negedge clk);
 	end
 endtask
 
@@ -206,6 +243,266 @@ task CheckSteer(input [11:0] pot, input integer test_num);
 	end 
 endtask
 
+
+// Wait until all four ADC channels have acquired the requested values.
+// The A2D interface updates one channel per completed conversion.
+task WaitA2DValues(
+    input [11:0] exp_lft,
+    input [11:0] exp_rght,
+    input [11:0] exp_steer,
+    input [11:0] exp_batt,
+    input integer max_clk,
+    input integer test_num
+);
+    integer n;
+    begin
+        n = 0;
+        while (((iDUT.lft_ld !== exp_lft) ||
+                (iDUT.rght_ld !== exp_rght) ||
+                (iDUT.steer_pot !== exp_steer) ||
+                (iDUT.batt !== exp_batt)) && (n < max_clk)) begin
+            @(negedge clk);
+            n = n + 1;
+        end
+
+        if ((iDUT.lft_ld !== exp_lft) ||
+            (iDUT.rght_ld !== exp_rght) ||
+            (iDUT.steer_pot !== exp_steer) ||
+            (iDUT.batt !== exp_batt)) begin
+            $display("ERROR: A2D Test %0d timed out after %0d clocks", test_num, n);
+            $display("  left=%h (expected %h)", iDUT.lft_ld, exp_lft);
+            $display("  right=%h (expected %h)", iDUT.rght_ld, exp_rght);
+            $display("  steer=%h (expected %h)", iDUT.steer_pot, exp_steer);
+            $display("  batt=%h (expected %h)", iDUT.batt, exp_batt);
+            $stop();
+        end
+        $display("A2D Test %0d passed: L=%h R=%h steer=%h batt=%h",
+                 test_num, iDUT.lft_ld, iDUT.rght_ld,
+                 iDUT.steer_pot, iDUT.batt);
+    end
+endtask
+
+task TestA2D;
+    begin
+        $display("\n--- A2D_intf tests ---");
+
+        // Use distinct values so channel swaps are easy to detect.
+        ld_cell_lft = 12'h135;
+        ld_cell_rght = 12'h579;
+        steerPot = 12'h9AB;
+        batt = 12'hDEF;
+        WaitA2DValues(12'h135, 12'h579, 12'h9AB, 12'hDEF, 1000000, 1);
+
+        // Change every channel to ensure the interface is not only
+        // returning stale data from its first scan.
+        ld_cell_lft = 12'h246;
+        ld_cell_rght = 12'h68A;
+        steerPot = 12'hB5C;
+        batt = 12'hE12;
+        WaitA2DValues(12'h246, 12'h68A, 12'hB5C, 12'hE12, 1000000, 2);
+    end
+endtask
+
+// Wait for the standalone motor driver to latch both speed commands
+// at a PWM synchronization boundary.
+task WaitMotorDuty(input [10:0] exp_lft, input [10:0] exp_rght,
+                   input integer max_clk, input integer test_num);
+    integer n;
+    begin
+        n = 0;
+        while (((iMTR_TEST.lft_spd_synch[11:1] !== exp_lft) ||
+                (iMTR_TEST.rght_spd_synch[11:1] !== exp_rght)) &&
+               (n < max_clk)) begin
+            @(negedge clk);
+            n = n + 1;
+        end
+        if ((iMTR_TEST.lft_spd_synch[11:1] !== exp_lft) ||
+            (iMTR_TEST.rght_spd_synch[11:1] !== exp_rght)) begin
+            $display("ERROR: mtr_drv Test %0d timed out waiting for PWM-synchronized duty", test_num);
+            $display("  left duty=%h expected=%h; right duty=%h expected=%h",
+                     iMTR_TEST.lft_spd_synch[11:1], exp_lft,
+                     iMTR_TEST.rght_spd_synch[11:1], exp_rght);
+            $stop();
+        end
+        $display("mtr_drv Test %0d passed: left duty=%0d right duty=%0d",
+                 test_num, iMTR_TEST.lft_spd_synch[11:1],
+                 iMTR_TEST.rght_spd_synch[11:1]);
+    end
+endtask
+
+task TestMotorDriver;
+    integer i;
+    integer transitions;
+    reg [3:0] prev_pwm;
+    begin
+        $display("\n--- mtr_drv tests ---");
+
+        // Reset the standalone instance and allow its PWM synchronizer
+        // to establish a known state.
+        module_rst_n = 0;
+        test_lft_spd = 0;
+        test_rght_spd = 0;
+        test_OVR_I_lft = 0;
+        test_OVR_I_rght = 0;
+        repeat (3) @(negedge clk);
+        module_rst_n = 1;
+        repeat (3000) @(negedge clk);
+
+        // Signed speed is offset by 0x800, then divided by two
+        // to produce the 11-bit PWM duty command.
+        test_lft_spd = 12'sd512;
+        test_rght_spd = -12'sd512;
+        WaitMotorDuty(11'h500, 11'h300, 10000, 1);
+
+        // Reverse the directions independently.
+        test_lft_spd = -12'sd512;
+        test_rght_spd = 12'sd512;
+        WaitMotorDuty(11'h300, 11'h500, 10000, 2);
+
+        // Zero speed maps to the midpoint of the signed PWM range.
+        test_lft_spd = 12'sd0;
+        test_rght_spd = 12'sd0;
+        WaitMotorDuty(11'h400, 11'h400, 10000, 3);
+
+        // Confirm both bridges produce changing PWM outputs rather than
+        // remaining stuck at 0 or 1.
+        transitions = 0;
+        prev_pwm = {test_PWM1_lft, test_PWM2_lft,
+                    test_PWM1_rght, test_PWM2_rght};
+        for (i = 0; i < 5000; i = i + 1) begin
+            @(negedge clk);
+            if ({test_PWM1_lft, test_PWM2_lft,
+                 test_PWM1_rght, test_PWM2_rght} !== prev_pwm)
+                transitions = transitions + 1;
+            prev_pwm = {test_PWM1_lft, test_PWM2_lft,
+                        test_PWM1_rght, test_PWM2_rght};
+        end
+        if (transitions == 0) begin
+            $display("ERROR: mtr_drv Test 4, PWM outputs did not toggle");
+            $stop();
+        end
+        $display("mtr_drv Test 4 passed: observed %0d PWM output transitions", transitions);
+
+        // Exercise synchronized overcurrent detection. Wait until the
+        // PWM blanking window is inactive before applying the event.
+        i = 0;
+        while (((iMTR_TEST.ovr_I_blank_L !== 1'b0) ||
+                (iMTR_TEST.OVR_I_inc_blank_n !== 1'b1)) && (i < 10000)) begin
+            @(negedge clk);
+            i = i + 1;
+        end
+        if (i == 10000) begin
+            $display("ERROR: mtr_drv Test 5 could not find a valid overcurrent sampling window");
+            $stop();
+        end
+
+        test_OVR_I_lft = 1;
+        repeat (5) @(negedge clk);
+        if (iMTR_TEST.OVR_I_ff2 !== 1'b1) begin
+            $display("ERROR: mtr_drv Test 5, overcurrent input was not synchronized");
+            $stop();
+        end
+        if (iMTR_TEST.OVR_I_cnt == 0) begin
+            $display("ERROR: mtr_drv Test 5, overcurrent event was not counted");
+            $stop();
+        end
+        if ({test_PWM1_lft, test_PWM2_lft, test_PWM1_rght, test_PWM2_rght} !== 4'b0000) begin
+            $display("ERROR: mtr_drv Test 5, bridge outputs were not inhibited during overcurrent");
+            $stop();
+        end
+        $display("mtr_drv Test 5 passed: overcurrent synchronized and bridge outputs inhibited");
+
+        test_OVR_I_lft = 0;
+        repeat (3000) @(negedge clk);
+    end
+endtask
+
+task ResetPiezoTest;
+    begin
+        module_rst_n = 0;
+        test_batt_low = 0;
+        test_too_fast = 0;
+        test_en_steer = 0;
+        repeat (3) @(negedge clk);
+        module_rst_n = 1;
+        repeat (3) @(negedge clk);
+    end
+endtask
+
+task TestPiezo;
+    integer i;
+    integer transitions;
+    reg prev_piezo;
+    begin
+        $display("\n--- piezo_drv tests ---");
+
+        ResetPiezoTest;
+        if ((test_piezo !== 1'b0) || (test_piezo_n !== 1'b1)) begin
+            $display("ERROR: piezo Test 1, reset/idle output should be piezo=0 piezo_n=1");
+            $stop();
+        end
+        $display("piezo Test 1 passed: silent after reset");
+
+        // Normal steering indication should begin with G6.
+        test_en_steer = 1;
+        repeat (3) @(negedge clk);
+        if (iPIEZO_TEST.curr_note_freq !== 18'd1568) begin
+            $display("ERROR: piezo Test 2, normal steering note was %0d, expected G6 (1568)",
+                     iPIEZO_TEST.curr_note_freq);
+            $stop();
+        end
+
+        transitions = 0;
+        prev_piezo = test_piezo;
+        for (i = 0; i < 5000; i = i + 1) begin
+            @(negedge clk);
+            if (test_piezo !== prev_piezo)
+                transitions = transitions + 1;
+            prev_piezo = test_piezo;
+            if (test_piezo_n !== ~test_piezo) begin
+                $display("ERROR: piezo Test 2, differential output is not complementary");
+                $stop();
+            end
+        end
+        if (transitions == 0) begin
+            $display("ERROR: piezo Test 2, piezo output did not toggle");
+            $stop();
+        end
+        $display("piezo Test 2 passed: steering note G6 generated (%0d transitions)", transitions);
+
+        // Low battery selects G7 when overspeed is not asserted.
+        ResetPiezoTest;
+        test_batt_low = 1;
+        repeat (3) @(negedge clk);
+        if (iPIEZO_TEST.curr_note_freq !== 18'd3136) begin
+            $display("ERROR: piezo Test 3, low-battery note was %0d, expected G7 (3136)",
+                     iPIEZO_TEST.curr_note_freq);
+            $stop();
+        end
+        $display("piezo Test 3 passed: low-battery warning selects G7");
+
+        // Overspeed has highest priority, including when low battery and
+        // steering indication are also requested.
+        ResetPiezoTest;
+        test_batt_low = 1;
+        test_en_steer = 1;
+        test_too_fast = 1;
+        repeat (3) @(negedge clk);
+        if (iPIEZO_TEST.curr_note_freq !== 18'd1568) begin
+            $display("ERROR: piezo Test 4, overspeed priority failed; note=%0d expected G6 (1568)",
+                     iPIEZO_TEST.curr_note_freq);
+            $stop();
+        end
+        if (test_piezo_n !== ~test_piezo) begin
+            $display("ERROR: piezo Test 4, differential output is not complementary");
+            $stop();
+        end
+        $display("piezo Test 4 passed: overspeed overrides low-battery/steering modes");
+
+        ResetPiezoTest;
+    end
+endtask
+
 initial begin
   
 	/// Your magic goes here ///
@@ -309,6 +606,12 @@ initial begin
 	CheckPwrUp(1, 11);
 	LoadCells(12'h000, 12'h000);
 	WaitPwrUp(0, 1000000, 11);
+
+
+	//Evan tests
+    TestA2D;
+    TestMotorDriver;
+    TestPiezo;
 
 	$display("All tests passed");
 
