@@ -3,14 +3,14 @@ module inert_intf(clk,rst_n,ptch,ptch_rt,vld,SS_n,SCLK,
  
   parameter fast_sim = 1;
  
-  input clk, rst_n;
-  input MISO;					// SPI input from inertial sensor
-  input INT;					// goes high when measurement ready
+  input wire clk, rst_n;
+  input wire MISO;					// SPI input from inertial sensor
+  input wire INT;					// goes high when measurement ready
   
-  output signed [15:0] ptch;	// fusion corrected pitch
-  output signed [15:0] ptch_rt;
+  output wire signed [15:0] ptch;	// fusion corrected pitch
+  output wire signed [15:0] ptch_rt;
   output reg vld;				// goes high for 1 clock when new outputs available
-  output SS_n,SCLK,MOSI;		// SPI outputs
+  output wire SS_n,SCLK,MOSI;		// SPI outputs
  
 
   ////////////////////////////////////////////
