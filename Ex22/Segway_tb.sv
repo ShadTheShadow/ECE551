@@ -42,7 +42,8 @@ ADC128S_FC iA2D(.clk(clk),.rst_n(RST_n),.SS_n(A2D_SS_n),.SCLK(A2D_SCLK),
 			 .steerPot(steerPot),.batt(batt));			
 	 
 ////// Instantiate DUT ////////
-Segway iDUT(.clk(clk),.RST_n(RST_n),.INERT_SS_n(SS_n),.INERT_MOSI(MOSI),
+// Keep this regression in fast simulation mode even if the hardware default changes.
+Segway #(.fast_sim(1)) iDUT(.clk(clk),.RST_n(RST_n),.INERT_SS_n(SS_n),.INERT_MOSI(MOSI),
             .INERT_SCLK(SCLK),.INERT_MISO(MISO),.INERT_INT(INT),.A2D_SS_n(A2D_SS_n),
 			.A2D_MOSI(A2D_MOSI),.A2D_SCLK(A2D_SCLK),.A2D_MISO(A2D_MISO),
 			.PWM1_lft(PWM1_lft),.PWM2_lft(PWM2_lft),.PWM1_rght(PWM1_rght),
@@ -111,8 +112,30 @@ task Initialize;
         test_too_fast = 0;
         test_en_steer = 0;
 		repeat (2) @(negedge clk);
-		RST_n = 1;
-		repeat (10) @(negedge clk);
+        #1;
+        if (iDUT.rst_n !== 1'b0)
+            $fatal(1, "rst_synch: reset must assert while RST_n is low");
+
+        // Release between clock edges. The DUT releases after two falling edges.
+        @(posedge clk);
+        #1 RST_n = 1'b1;
+        #1;
+        if (iDUT.rst_n !== 1'b0)
+            $fatal(1, "rst_synch: reset released between edges");
+        @(negedge clk);
+        #1;
+        if (iDUT.rst_n !== 1'b0)
+            $fatal(1, "rst_synch: reset released on the first falling edge");
+        @(posedge clk);
+        #1;
+        if (iDUT.rst_n !== 1'b0)
+            $fatal(1, "rst_synch: reset released on the rising edge");
+        @(negedge clk);
+        #1;
+        if (iDUT.rst_n !== 1'b1)
+            $fatal(1, "rst_synch: reset did not release on the second falling edge");
+        $display("rst_synch test passed: reset assertion and two-edge release");
+		repeat (8) @(negedge clk);
         module_rst_n = 1;
         repeat (5) @(negedge clk);
 	end
@@ -503,10 +526,157 @@ task TestPiezo;
     end
 endtask
 
+// Sample the actual inertial SPI pins, one edge per bit while selected.
+reg watch_inert_frame = 0;
+integer inert_bits;
+reg [15:0] inert_tx, inert_rx;
+always @(posedge SCLK) begin
+    if (watch_inert_frame && (SS_n === 1'b0)) begin
+        inert_tx = {inert_tx[14:0], MOSI};
+        inert_rx = {inert_rx[14:0], MISO};
+        inert_bits = inert_bits + 1;
+    end
+end
+
+task ReadInertFrame(input [15:0] expected_cmd, input integer start_limit,
+                   output reg [7:0] response);
+    integer n;
+    begin
+        inert_bits = 0;
+        inert_tx = 0;
+        inert_rx = 0;
+        watch_inert_frame = 1;
+        n = 0;
+        while ((SS_n !== 1'b0) && (n < start_limit)) begin
+            if (iDUT.vld !== 1'b0)
+                $fatal(1, "inert_intf: vld before SPI frame %h started", expected_cmd);
+            @(negedge clk);
+            n = n + 1;
+        end
+        if (SS_n !== 1'b0)
+            $fatal(1, "inert_intf: timed out waiting for command %h", expected_cmd);
+        if ((expected_cmd == 16'hA200) && (INT !== 1'b1))
+            $fatal(1, "inert_intf: pitch read started without a sensor interrupt");
+
+        n = 0;
+        while ((SS_n === 1'b0) && (n < 1024)) begin
+            if (iDUT.vld !== 1'b0)
+                $fatal(1, "inert_intf: vld before SPI frame %h finished", expected_cmd);
+            @(negedge clk);
+            n = n + 1;
+        end
+        watch_inert_frame = 0;
+        if ((SS_n !== 1'b1) || (inert_bits != 16) || (inert_tx !== expected_cmd))
+            $fatal(1, "inert_intf: command %h expected, got %h with %0d bits",
+                   expected_cmd, inert_tx, inert_bits);
+        response = inert_rx[7:0];
+    end
+endtask
+
+task TestInertialInterface;
+    integer n, sample;
+    reg [7:0] unused_response, pitch_lo, pitch_hi, az_lo, az_hi;
+    begin
+        ReadInertFrame(16'h0D02, 75000, unused_response);
+        ReadInertFrame(16'h1053, 2048, unused_response);
+        ReadInertFrame(16'h1150, 2048, unused_response);
+        ReadInertFrame(16'h1460, 2048, unused_response);
+
+        for (sample = 0; sample < 2; sample = sample + 1) begin
+            ReadInertFrame(16'hA200, 20000, pitch_lo);
+            ReadInertFrame(16'hA300, 2048, pitch_hi);
+            ReadInertFrame(16'hAC00, 2048, az_lo);
+            ReadInertFrame(16'hAD00, 2048, az_hi);
+            n = 0;
+            while ((iDUT.vld !== 1'b1) && (n < 2048)) begin
+                @(negedge clk);
+                n = n + 1;
+            end
+            if (iDUT.vld !== 1'b1)
+                $fatal(1, "inert_intf: missing valid pulse for sample %0d", sample);
+            if ((^{pitch_hi, pitch_lo, az_hi, az_lo} === 1'bx) ||
+                (iDUT.ptch_rt !== {pitch_hi, pitch_lo}) ||
+                (iDUT.iNEMO.AZ !== {az_hi, az_lo}))
+                $fatal(1, "inert_intf: wrong sample %0d, rate %h expected %h, AZ %h expected %h",
+                       sample, iDUT.ptch_rt, {pitch_hi, pitch_lo},
+                       iDUT.iNEMO.AZ, {az_hi, az_lo});
+            @(negedge clk);
+            if (iDUT.vld !== 1'b0)
+                $fatal(1, "inert_intf: vld lasted more than one cycle");
+        end
+        $display("inert_intf test passed: four setup frames and two interrupt-driven samples");
+    end
+endtask
+
+task WaitSteeringState(input expected_enable, input expected_off,
+                       input integer max_clks, input integer phase);
+    integer n;
+    begin
+        n = 0;
+        while (({iDUT.en_steer, iDUT.rider_off} !== {expected_enable, expected_off}) &&
+               (n < max_clks)) begin
+            @(negedge clk);
+            n = n + 1;
+        end
+        if ({iDUT.en_steer, iDUT.rider_off} !== {expected_enable, expected_off})
+            $fatal(1, "steer_en: phase %0d, en_steer=%b rider_off=%b, expected %b %b",
+                   phase, iDUT.en_steer, iDUT.rider_off, expected_enable, expected_off);
+    end
+endtask
+
+task TestSteerEnable;
+    begin
+        // Drive the ADC model, not the DUT load registers.
+        LoadCells(12'h000, 12'h000);
+        WaitA2DValues(12'h000, 12'h000, 12'h800, 12'hFFF, 100000, 1);
+        WaitSteeringState(0, 1, 16, 1);
+
+        LoadCells(RIDER_WT, 12'h000);
+        WaitA2DValues(RIDER_WT, 12'h000, 12'h800, 12'hFFF, 100000, 2);
+        WaitSteeringState(0, 0, 16, 2);
+        // More than the entire fast-sim qualification interval.
+        repeat (33000) begin
+            @(negedge clk);
+            if ({iDUT.en_steer, iDUT.rider_off} !== 2'b00)
+                $fatal(1, "steer_en: sustained imbalance qualified as stable");
+        end
+
+        LoadCells(RIDER_WT, RIDER_WT);
+        WaitA2DValues(RIDER_WT, RIDER_WT, 12'h800, 12'hFFF, 100000, 3);
+        repeat (512) begin
+            @(negedge clk);
+            if (iDUT.en_steer !== 1'b0)
+                $fatal(1, "steer_en: balanced load enabled steering immediately");
+        end
+        WaitSteeringState(1, 0, 40000, 3);
+
+        // The same imbalance now revokes steering, while the rider is still on.
+        LoadCells(RIDER_WT, 12'h000);
+        WaitA2DValues(RIDER_WT, 12'h000, 12'h800, 12'hFFF, 100000, 4);
+        WaitSteeringState(0, 0, 16, 4);
+
+        LoadCells(RIDER_WT, RIDER_WT);
+        WaitA2DValues(RIDER_WT, RIDER_WT, 12'h800, 12'hFFF, 100000, 5);
+        repeat (512) begin
+            @(negedge clk);
+            if (iDUT.en_steer !== 1'b0)
+                $fatal(1, "steer_en: steering re-enabled without requalification");
+        end
+        WaitSteeringState(1, 0, 40000, 5);
+
+        LoadCells(12'h000, 12'h000);
+        WaitA2DValues(12'h000, 12'h000, 12'h800, 12'hFFF, 100000, 6);
+        WaitSteeringState(0, 1, 16, 6);
+        $display("steer_en test passed: rider detection, qualification, and dismount");
+    end
+endtask
+
 initial begin
   
 	/// Your magic goes here ///
 	Initialize;
+    TestInertialInterface;
+    TestSteerEnable;
 	
 	// Test 1: rider on, steering, no 'G', stays off:
 	//		 pwr_up low, ss_tmr 0, no drive
@@ -615,7 +785,7 @@ initial begin
 
 	$display("All tests passed");
 
-	$stop();
+	$finish;
 end
 
 always
