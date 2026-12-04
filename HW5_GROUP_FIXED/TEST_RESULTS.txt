@@ -1,0 +1,12 @@
+PASS: A2D interface, 12 conversions, all four channels and retained outputs
+A2D_Intf_tb.sv:42: $stop called at 126331000 (1ps)
+
+PASS: normal six-note sequence, durations and repeat wait
+PASS: backwards sequence and reversed durations with en_steer=0
+PASS: immediate overspeed from wait and continuous priority over battery/steering
+PASS: overspeed interrupts NOTE4 immediately
+ALL PIEZO TESTS PASSED (22 note checks)
+piezo_drv_tb.sv:87: $stop called at 107169424000 (1ps)
+
+PASS: board wrapper, two timer periods, one-clock triggers and ADC results
+A2D_test_tb.sv:28: $stop called at 21040100000 (1ps)
