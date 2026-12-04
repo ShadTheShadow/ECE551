@@ -36,7 +36,7 @@ module Segway(clk,RST_n,INERT_SS_n,INERT_MOSI,INERT_SCLK,
   wire OVR_I_lft,OVR_I_rght;
   
   localparam BATT_THRES = 12'h800;
-  parameter fast_sim = 0;               // parameter so tb can override, set 0 for FPGA
+  parameter fast_sim = 1;               // parameter so tb can override, set 0 for FPGA
   
   //////////////////////////////////////////////////////
   // Instantiate Auth_blk that handles authorization //
