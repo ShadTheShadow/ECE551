@@ -27,7 +27,7 @@ assign PWM1 = pwm1_out;
 // PWM1 SR-ff
 always_ff @(posedge clk or negedge rst_n) begin
 
-    if (~rst_n) begin
+    if (!rst_n) begin
 
         // Async reset
         pwm1_out <= 0;
@@ -55,7 +55,7 @@ assign PWM2 = pwm2_out;
 // PWM2 SR-ff
 always_ff @(posedge clk or negedge rst_n) begin
 
-    if (~rst_n) begin
+    if (!rst_n) begin
 
         // Async reset
         pwm2_out <= 0;
@@ -77,13 +77,13 @@ end
 // Counter
 always_ff @(posedge clk or negedge rst_n) begin
 
-    if (~rst_n) begin
+    if (!rst_n) begin
 
-        cnt = 0;
+        cnt <= 0;
 
     end else begin
 
-        cnt = cnt + 1;
+        cnt <= cnt + 1;
 
     end
 

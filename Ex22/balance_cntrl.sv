@@ -1,7 +1,7 @@
 ///////////////////
 // balance_cntrl //
 ///////////////////
-module balance_cntrl #(parameter fast_sim = 1) (    // make fast_sim a parameter
+module balance_cntrl #(parameter fast_sim = 0) (    // make fast_sim a parameter
     input logic clk,
     input logic rst_n,              // active low async rst 
     input logic vld,                // high when new inertial sensor reading is ready
@@ -16,8 +16,8 @@ module balance_cntrl #(parameter fast_sim = 1) (    // make fast_sim a parameter
     output logic too_fast           // Rider approaching point of minimal control margin
 );
 
-    logic signed [11:0] PID_cntrl;
-    logic [7:0] ss_tmr;
+    logic signed [11:0] PID_cntrl, PID_cntrl_pipeline;
+    logic [7:0] ss_tmr, ss_tmr_pipeline;
 
     PID #(.fast_sim(fast_sim)) iPID (
         .clk(clk), .rst_n(rst_n), .vld(vld), .ptch(ptch), .ptch_rt(ptch_rt),
@@ -25,8 +25,25 @@ module balance_cntrl #(parameter fast_sim = 1) (    // make fast_sim a parameter
         .PID_cntrl(PID_cntrl), .ss_tmr(ss_tmr)
     );
 
+    // PID Cntrl Pipeline //
+    always_ff @(posedge clk) begin
+
+        if (!rst_n) begin
+
+            PID_cntrl_pipeline <= 0;
+            ss_tmr_pipeline <= 0;
+
+        end else begin
+
+            PID_cntrl_pipeline <= PID_cntrl;
+            ss_tmr_pipeline <= ss_tmr;
+
+        end
+
+    end
+
     SegwayMath iMATH (
-        .PID_cntrl(PID_cntrl), .ss_tmr(ss_tmr), .steer_pot(steer_pot),
+        .PID_cntrl(PID_cntrl_pipeline), .ss_tmr(ss_tmr_pipeline), .steer_pot(steer_pot),
         .en_steer(en_steer), .pwr_up(pwr_up),
         .lft_spd(lft_spd), .rght_spd(rght_spd), .too_fast(too_fast)
     );
