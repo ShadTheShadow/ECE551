@@ -23,8 +23,9 @@ localparam S_CODE = 8'h53;		// 'S' phone disconnected
 localparam JUNK_CODE = 8'h41;	// 'A' junk byte
 localparam RIDER_WT = 12'h300; 	// load on each cell with rider on TODO subject to change given steer_en
 localparam LEAN = 16'sh0FFF; 	// maximum lean allowed
-localparam LEAN_CLKS = 1000000;	// how long a lean is held
 localparam THETA_SETTLED = 500;	// value sits above theta settling values as a check
+localparam MAX_UPDATES = 1000;  // timeout for however many updates to theta
+localparam SETTLE_UPDATES = 50; // |theta| must stay in band this many updates in a row 
 
 ////////////////////////////////////////////////////////////////
 // Instantiate Physical Model of Segway with Inertial sensor //
@@ -175,45 +176,47 @@ task CheckSpdZero(input integer test_num);
 	end
 endtask
 
-// Apply a rider_lean step and hold it for hold_clks
-// lean != 0: wheels must drive in direction of lean, theta_platform disturbed then settles
+// Apply a rider_lean step and check the response, sampled once per physics update
+// lean != 0: wheels must drive in direction of lean, theta_platform disturbed then settles below half its peak
 // lean == 0: theta_platform must return to near level
-task CheckThetaPlatform(input signed [15:0] lean, input integer hold_clks, input integer test_num);
-	integer i, theta, peak;
+task CheckThetaPlatform(input signed [15:0] lean, input integer test_num);
+	integer n, theta, peak, in_band;
 	reg dir_ok;
 		begin
 			rider_lean = lean;
 			peak = 0; 
-			dir_ok = 0;
-			for (i = 0; i < hold_clks; i = i + 1) begin
+			in_band = 0;
+			n = 0;
+			dir_ok = (lean == 0);
+			while ((in_band < SETTLE_UPDATES) && (n < MAX_UPDATES)) begin
+				@(posedge iPHYS.calc_physics);
 				@(negedge clk);
+				n = n + 1;
 				theta = iPHYS.theta_platform;
 				if (theta < 0) theta = -theta; 
 				if (theta > peak) peak = theta;
 				if ((lean > 0) && (iDUT.lft_spd > 0) && (iDUT.rght_spd > 0)) dir_ok = 1;
 				if ((lean < 0) && (iDUT.lft_spd < 0) && (iDUT.rght_spd < 0)) dir_ok = 1;
-			end 
-			theta = iPHYS.theta_platform;
-			if (theta < 0) theta = -theta;
-			$display("Test %0d: lean = %0d, peak |theta| = %0d, final |theta| = %0d", test_num, lean, peak, theta);
-			if (lean != 0) begin
-				if (!dir_ok) begin
-					$display("ERROR: Test %0d, wheels did not drive in direction of lean", test_num);
-					$stop();
-				end 
-				if (peak < THETA_SETTLED) begin
-					$display("ERROR: Test %0d, theta_platform was never disturbed by lean", test_num);
-					$stop();
-				end
-				if (theta > peak/2) begin
-					$display("ERROR: Test %0d, theta_platform did not settle toward 0", test_num);
-					$stop();
-				end
+				if ((lean == 0) && (theta < THETA_SETTLED))
+					in_band = in_band + 1;
+				else if ((lean != 0) && (peak >= THETA_SETTLED) && (theta < peak/2))
+					in_band = in_band + 1;
+				else
+					in_band = 0;
 			end
-			else if (theta > THETA_SETTLED) begin
-				$display("ERROR: Test %0d, theta_platform did not return to level", test_num);
+			$display("Test %0d: lean = %0d, peak |theta| = %0d, final |theta| = %0d, %0d updates", test_num, lean, peak, theta, n);
+			if ((lean != 0) && (peak < THETA_SETTLED)) begin
+				$display("ERROR: Test %0d, theta_platform was not disturbed by lean", test_num);
 				$stop();
-			end 
+			end
+			if (in_band < SETTLE_UPDATES) begin
+				$display("ERROR: Test %0d, theta_platform did not settle", test_num);
+				$stop();
+			end
+			if (!dir_ok) begin
+				$display("ERROR: Test %0d, wheels did not drive in direction of lean", test_num);
+				$stop();
+			end
 		end
 endtask
 
@@ -549,13 +552,13 @@ initial begin
 	end
 
 	// Test 4: step lean forward
-	CheckThetaPlatform(LEAN, LEAN_CLKS, 4);
+	CheckThetaPlatform(LEAN, 4);
 
 	// Test 5: step release 
-	CheckThetaPlatform(16'sh0000, LEAN_CLKS, 5);
+	CheckThetaPlatform(16'sh0000, 5);
 
 	// Test 6: step lean backward
-	CheckThetaPlatform(-LEAN, LEAN_CLKS, 6);
+	CheckThetaPlatform(-LEAN, 6);
 
 	rider_lean = 16'sh0000;
 
