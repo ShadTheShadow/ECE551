@@ -43,6 +43,7 @@ module balance_cntrl #(parameter fast_sim = 0) (    // make fast_sim a parameter
     end
 
     SegwayMath iMATH (
+        .clk(clk), .rst_n(rst_n),
         .PID_cntrl(PID_cntrl_pipeline), .ss_tmr(ss_tmr_pipeline), .steer_pot(steer_pot),
         .en_steer(en_steer), .pwr_up(pwr_up),
         .lft_spd(lft_spd), .rght_spd(rght_spd), .too_fast(too_fast)
