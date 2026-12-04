@@ -2,6 +2,7 @@
 Implementation of math used to compute the desired speed of left and right motors of a segway
 */
 module SegwayMath(
+    clk, rst_n,
     PID_cntrl,
     ss_tmr,
     steer_pot,
@@ -14,6 +15,7 @@ module SegwayMath(
 
 // Scaling with soft start
 
+input clk, rst_n;
 input signed [11:0] PID_cntrl; // To be scaled by ss_tmr
 input [7:0] ss_tmr;
 logic signed [11:0] PID_ss; // Multiplied output is signed
@@ -46,17 +48,34 @@ assign steering_term_mult = steer_pot_signed * 3'sd3;
 logic signed [12:0] steering_term_div; 
 assign steering_term_div = steering_term_mult >>> 4; 
 
-// Sign extend PID_ss to 13-bits
+// Register matching samples after scaling and steering preprocessing.
+input en_steer;
+logic en_steer_q;
+logic signed [11:0] pid_scaled_q;
+logic signed [12:0] steering_q;
+always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        en_steer_q <= 1'b0;
+        pid_scaled_q <= '0;
+        steering_q <= '0;
+    end else begin
+        en_steer_q <= en_steer;
+        pid_scaled_q <= PID_ss;
+        steering_q <= steering_term_div;
+    end
+end
+// Keep steering disable immediate while aligning enable with its sample.
+wire steering_active = en_steer && en_steer_q;
+
+// Sign extend registered scaled PID to 13 bits
 logic signed [12:0] PID_ss_sext;
-assign PID_ss_sext =  {PID_ss[11], PID_ss};
+assign PID_ss_sext =  {pid_scaled_q[11], pid_scaled_q};
 
 // Add/subtract steering term conditonally
 logic signed [12:0] lft_torque;
 logic signed [12:0] rght_torque;
-input en_steer;
-
-assign lft_torque = en_steer ? (PID_ss_sext + steering_term_div) : PID_ss_sext;
-assign rght_torque = en_steer ? (PID_ss_sext - steering_term_div) : PID_ss_sext;
+assign lft_torque = steering_active ? (PID_ss_sext + steering_q) : PID_ss_sext;
+assign rght_torque = steering_active ? (PID_ss_sext - steering_q) : PID_ss_sext;
 
 // Deadzone Shaping 
 
@@ -122,6 +141,9 @@ assign rght_spd = (rght_shaped > 13'sd2047) ? 12'sd2047
 output too_fast;         
 // The signal too_fast is formed to inform the rider they are going forward too fast
 // and pushing the control limits of the Segway
-assign too_fast = (lft_spd > $signed(12'd1536)) || (rght_spd > $signed(12'd1536));
+// Above the dead zone, positive torque gets MIN_DUTY added.
+localparam signed [12:0] RAW_OVERSPEED = 13'sd1536 - $signed(MIN_DUTY);
+assign too_fast = pwr_up &&
+                  ((lft_torque > RAW_OVERSPEED) || (rght_torque > RAW_OVERSPEED));
 
 endmodule 

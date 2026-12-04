@@ -32,6 +32,7 @@ module Segway(clk,RST_n,INERT_SS_n,INERT_MOSI,INERT_SCLK,
   wire rider_off;						// from steer_en to auth_blk
   wire batt_low;
   wire too_fast;
+  logic too_fast_buzzer;
   wire pwr_up;							// asserted from Auth_blk to balance_cntrl to enable unit
   wire OVR_I_lft,OVR_I_rght;
   
@@ -90,7 +91,11 @@ module Segway(clk,RST_n,INERT_SS_n,INERT_MOSI,INERT_SCLK,
   /////////////////////////////////////
   // Instantiate reset synchronizer //
   /////////////////////////////////// 		
-  piezo_drv #(fast_sim) iBUZZ(.clk(clk),.rst_n(rst_n),.en_steer(en_steer),.too_fast(too_fast),
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) too_fast_buzzer <= 1'b0;
+    else too_fast_buzzer <= too_fast;
+  end
+  piezo_drv #(fast_sim) iBUZZ(.clk(clk),.rst_n(rst_n),.en_steer(en_steer),.too_fast(too_fast_buzzer),
               .batt_low(batt_low),.piezo(piezo),.piezo_n(piezo_n));
 				  
 

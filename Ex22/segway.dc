@@ -1,49 +1,45 @@
-read_file { Segway.sv PID.sv SegwayMath.sv balance_cntrl.sv A2D_Intf.sv Auth_blk.sv inert_intf.sv inertial_integrator.sv mtr_drv.sv piezo_drv.sv PWM11.sv rst_synch.sv SPI_main.sv steer_en_SM.sv steer_en.sv UART_rx.sv UART_tx.sv }
+# Run in Ex22. The course SAED32 RVT library is available on CAE.
+set libdir /srv/auto/apps/saed32_edk/2023/lib/stdcell_rvt/db_nldm
+set stdlib saed32rvt_tt0p85v25c
+set db [file join $libdir ${stdlib}.db]
+if {![file readable $db]} {
+    puts stderr "SAED32 library is missing or unreadable: $db"
+    exit 1
+}
+set_app_var target_library [list $db]
+set_app_var link_library [concat "*" $target_library]
 
-set current_design Segway
+file mkdir WORK
+define_design_lib WORK -path ./WORK
+analyze -format sverilog {
+    Segway.sv PID.sv SegwayMath.sv balance_cntrl.sv A2D_Intf.sv Auth_blk.sv
+    inert_intf.sv inertial_integrator.sv mtr_drv.sv piezo_drv.sv PWM11.sv
+    rst_synch.sv SPI_main.sv steer_en_SM.sv steer_en.sv UART_rx.sv UART_tx.sv
+}
+elaborate Segway -parameters "fast_sim=0"
+if {![link]} { exit 1 }
 
-# Constrain clock, 3ns period = 333MHz clock
-create_clock -name "clk" -period 3 -waveform { 0 1 } {clk}
-set_dont_touch_network [find port clk]
+create_clock -name clk -period 3.0 [get_ports clk]
+set inputs [remove_from_collection [all_inputs] [get_ports clk]]
+set_input_delay -clock clk 0.25 $inputs
+set_driving_cell -lib_cell NAND2X2_RVT -library $stdlib $inputs
+set_output_delay -clock clk 0.35 [all_outputs]
+set_load 0.050 [all_outputs]
+set_clock_uncertainty 0.15 [get_clocks clk]
+set_fix_hold [get_clocks clk]
+set_max_transition 0.10 [current_design]
+set_wire_load_model -name 16000 -library $stdlib
 
-# Constrain input timing, driver strength:
-
-set prim_inputs [remove_from_collection [all_inputs] [get_ports {clk rst_n}]]
-set_input_delay -clock clk 0.5 $prim_inputs
-# Drive all inputs as if it were a 2x1 NAND
-set_driving_cell -lib_cell NAND2x1_RVT -library saed32rvt_tt0p85v25c $prim_inputs
-# Drive strength in Mega-Ohms, we want high strength for rst
-set_drive 0.0001 rst_n
-
-# Set output timing and load
-
-# All outputs must be valid 0.3ns prior to rising edge
-set_output_delay -clock clk 0.3 [all_outputs]
-# Capacitive load, in 50 fF
-set_load 0.05 [all_outputs]
-
-# Set wire load and transition line
-
-# Model parasitic capacitence
-set_wire_load_model -name 16000 -library saed32rvt_tt0p85v25c
-# All nodes must transition at 0.15ns or faster
-set_max_transition 0.15 [current_design]
-
-# Compile
+uniquify
 compile -map_effort medium
-
-# flatten hierarchy
 ungroup -all -flatten
 compile -map_effort high
-
-# Reports
+rename_design [current_design] Segway
+current_design Segway
+change_names -rules verilog -hierarchy
 check_design
-report_area
-report_timing -delay min
-report_timing -delay max
-report_area > area.rpt
-report_timing -delay min > timing_min.rpt
-report_timing -delay max > timing_max.rpt
-
-# Write Netlist
-write -format verilog Segway -output Segway.vg
+report_area > area_retry.rpt
+report_timing -delay max > setup_retry.rpt
+report_timing -delay min > hold_retry.rpt
+write -format verilog -hierarchy -output Segway_retry.vg
+exit

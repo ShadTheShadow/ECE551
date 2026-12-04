@@ -12,8 +12,7 @@ module steer_en #(
 
   logic [12:0] sum;
   logic signed [12:0] diff;
-  logic [12:0] abs_diff, sum_1_4, sum_15_16;
-  logic [16:0] sum_times_15;
+  logic [12:0] abs_diff, sum_1_4;
   logic sum_gt_min, sum_lt_min, diff_gt_1_4, diff_gt_15_16;
   logic [25:0] tmr;
   logic clr_tmr, tmr_full;
@@ -23,14 +22,12 @@ module steer_en #(
   assign diff = $signed({1'b0, lft_ld}) - $signed({1'b0, rght_ld});
   assign abs_diff = diff[12] ? $unsigned(-diff) : $unsigned(diff);
   assign sum_1_4 = sum >> 2;
-  // floor(15*sum/16), retaining the fractional contribution of odd sums.
-  // A 17-bit intermediate prevents overflow before the right shift.
-  assign sum_times_15 = ({4'b0, sum} << 4) - {4'b0, sum};
-  assign sum_15_16 = sum_times_15[16:4];
   assign sum_gt_min = sum > (MIN_RIDER_WT + WT_HYSTERESIS);
   assign sum_lt_min = sum < (MIN_RIDER_WT - WT_HYSTERESIS);
   assign diff_gt_1_4 = abs_diff > sum_1_4;
-  assign diff_gt_15_16 = abs_diff > sum_15_16;
+  // |L-R| > floor(15*(L+R)/16) iff L+R > 32*min(L,R).
+  assign diff_gt_15_16 = ({4'b0, sum} > {lft_ld, 5'b0}) ||
+                        ({4'b0, sum} > {rght_ld, 5'b0});
 
   // 2^26 clocks / 50MHz = 1.34217728 sec; fast mode uses low 15 bits.
   always_ff @(posedge clk or negedge rst_n)

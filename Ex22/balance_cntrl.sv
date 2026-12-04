@@ -25,8 +25,22 @@ module balance_cntrl #(parameter fast_sim = 1) (    // make fast_sim a parameter
         .PID_cntrl(PID_cntrl), .ss_tmr(ss_tmr)
     );
 
+    logic signed [11:0] pid_stage;
+    logic [7:0] soft_start_stage;
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            pid_stage <= 12'sd0;
+            soft_start_stage <= 8'd0;
+        end else begin
+            pid_stage <= PID_cntrl;
+            soft_start_stage <= ss_tmr;
+        end
+    end
+
     SegwayMath iMATH (
-        .PID_cntrl(PID_cntrl), .ss_tmr(ss_tmr), .steer_pot(steer_pot),
+        .clk(clk), .rst_n(rst_n),
+        .PID_cntrl(pid_stage), .ss_tmr(soft_start_stage), .steer_pot(steer_pot),
         .en_steer(en_steer), .pwr_up(pwr_up),
         .lft_spd(lft_spd), .rght_spd(rght_spd), .too_fast(too_fast)
     );
