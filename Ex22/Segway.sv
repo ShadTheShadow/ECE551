@@ -20,8 +20,8 @@ module Segway(clk,RST_n,INERT_SS_n,INERT_MOSI,INERT_SCLK,
     
   wire rst_n;							// synchronized global reset signal
   wire vld;								// tells us a new inertial reading is valid
-  wire [15:0] ptch;						// ptch reading from inertial interface
-  wire [15:0] ptch_rt;
+  logic [15:0] ptch, ptch_pipe;						// ptch reading from inertial interface
+  logic [15:0] ptch_rt, ptch_rt_pipe;
   wire signed [11:0] lft_spd, rght_spd;	// from balance_cntrl to mtr_drv, specify absolute speed to drive motor
   wire lft_rev, rght_rev;				// left & right motor direction
   wire [11:0] lft_ld, rght_ld;		    // measurements from load cells
@@ -36,7 +36,7 @@ module Segway(clk,RST_n,INERT_SS_n,INERT_MOSI,INERT_SCLK,
   wire OVR_I_lft,OVR_I_rght;
   
   localparam BATT_THRES = 12'h800;
-  parameter fast_sim = 1;               // parameter so tb can override, set 0 for FPGA
+  parameter fast_sim = 0;               // parameter so tb can override, set 0 for FPGA
   
   //////////////////////////////////////////////////////
   // Instantiate Auth_blk that handles authorization //
@@ -51,12 +51,29 @@ module Segway(clk,RST_n,INERT_SS_n,INERT_MOSI,INERT_SCLK,
                    .vld(vld),.SS_n(INERT_SS_n),.SCLK(INERT_SCLK),
 				   .MOSI(INERT_MOSI),.MISO(INERT_MISO),
 				   .INT(INERT_INT));
+
+  ///
+  always_ff @(posedge clk) begin
+
+    if (!rst_n) begin
+
+        ptch_pipe <= 0;
+        ptch_rt_pipe <= 0;
+
+    end else begin
+
+        ptch_pipe <= ptch;
+        ptch_rt_pipe <= ptch_rt;
+
+    end
+
+  end
   
   /////////////////////////////////////
   // Instantiate balance controller //
   ///////////////////////////////////					 
-  balance_cntrl #(fast_sim) iBAL(.clk(clk),.rst_n(rst_n),.vld(vld),.ptch(ptch),
-                     .ptch_rt(ptch_rt),.pwr_up(pwr_up),.rider_off(rider_off),
+  balance_cntrl #(fast_sim) iBAL(.clk(clk),.rst_n(rst_n),.vld(vld),.ptch(ptch_pipe),
+                     .ptch_rt(ptch_rt_pipe),.pwr_up(pwr_up),.rider_off(rider_off),
 					 .steer_pot(steer_pot),.en_steer(en_steer),.lft_spd(lft_spd),
 					 .rght_spd(rght_spd),.too_fast(too_fast));
 

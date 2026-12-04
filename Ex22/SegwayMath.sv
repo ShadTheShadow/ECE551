@@ -2,6 +2,8 @@
 Implementation of math used to compute the desired speed of left and right motors of a segway
 */
 module SegwayMath(
+    clk,
+    rst_n,
     PID_cntrl,
     ss_tmr,
     steer_pot,
@@ -11,6 +13,9 @@ module SegwayMath(
     rght_spd,
     too_fast
 );
+
+input clk;
+input rst_n;
 
 // Scaling with soft start
 
@@ -51,12 +56,30 @@ logic signed [12:0] PID_ss_sext;
 assign PID_ss_sext =  {PID_ss[11], PID_ss};
 
 // Add/subtract steering term conditonally
-logic signed [12:0] lft_torque;
-logic signed [12:0] rght_torque;
+logic signed [12:0] lft_torque_pipeline, lft_torque;
+logic signed [12:0] rght_torque_pipeline, rght_torque;
 input en_steer;
 
 assign lft_torque = en_steer ? (PID_ss_sext + steering_term_div) : PID_ss_sext;
 assign rght_torque = en_steer ? (PID_ss_sext - steering_term_div) : PID_ss_sext;
+
+// Torque Pipeline //
+
+always_ff @(posedge clk) begin
+
+    if (!rst_n) begin
+
+        lft_torque_pipeline <= 0;
+        rght_torque_pipeline <= 0;
+
+    end else begin
+
+        lft_torque_pipeline <= lft_torque;
+        rght_torque_pipeline <= rght_torque;
+
+    end
+
+end
 
 // Deadzone Shaping 
 
@@ -67,18 +90,18 @@ input pwr_up;
 
 // LEFT
 logic signed [12:0] lft_torque_comp;
-// If lft_torque is negative (MSB set) then the compensated torque is:
-// lft_torque - MIN_DUTY, otherwise it is lft_torque + MIN_DUTY
-assign lft_torque_comp = (lft_torque[12] == 1'b1) ? (lft_torque - MIN_DUTY)
-                            : (lft_torque + MIN_DUTY);
+// If lft_torque_pipeline is negative (MSB set) then the compensated torque is:
+// lft_torque_pipeline - MIN_DUTY, otherwise it is lft_torque_pipeline + MIN_DUTY
+assign lft_torque_comp = (lft_torque_pipeline[12] == 1'b1) ? (lft_torque_pipeline - MIN_DUTY)
+                            : (lft_torque_pipeline + MIN_DUTY);
 
 logic signed [12:0] lft_torque_abs;
 logic signed [12:0] lft_torque_shaped;
-// If the abs(lft_torque) < LOW_TORQUE_BAND (i.e., we are inside the deadzone), we need to use
-// lft_torque*$signed(GAIN_MULT) to form the shaped torque
-assign lft_torque_abs = lft_torque[12] ? -lft_torque : lft_torque;
+// If the abs(lft_torque_pipeline) < LOW_TORQUE_BAND (i.e., we are inside the deadzone), we need to use
+// lft_torque_pipeline*$signed(GAIN_MULT) to form the shaped torque
+assign lft_torque_abs = lft_torque_pipeline[12] ? -lft_torque_pipeline : lft_torque_pipeline;
 assign lft_torque_shaped = lft_torque_abs < LOW_TORQUE_BAND 
-                            ? (lft_torque * $signed(GAIN_MULT)) : lft_torque_comp;
+                            ? (lft_torque_pipeline * $signed(GAIN_MULT)) : lft_torque_comp;
 
 logic signed [12:0] lft_shaped;
 // If segway not powered up, we set the shaped torque to zero
@@ -86,17 +109,17 @@ assign lft_shaped = ~pwr_up ? 13'h0000 : lft_torque_shaped;
 
 // RIGHT
 logic signed [12:0] rght_torque_comp;
-// If rght_torque is negative (MSB set) then the compensated torque is:
-// rght_torque - MIN_DUTY, otherwise it is rght_torque + MIN_DUTY
-assign rght_torque_comp = (rght_torque[12] == 1'b1) ? (rght_torque - MIN_DUTY)
-                            : (rght_torque + MIN_DUTY);
+// If rght_torque_pipeline is negative (MSB set) then the compensated torque is:
+// rght_torque_pipeline - MIN_DUTY, otherwise it is rght_torque_pipeline + MIN_DUTY
+assign rght_torque_comp = (rght_torque_pipeline[12] == 1'b1) ? (rght_torque_pipeline - MIN_DUTY)
+                            : (rght_torque_pipeline + MIN_DUTY);
 
 logic signed [12:0] rght_torque_abs;
 logic signed [12:0] rght_torque_shaped;
-// If the abs(rght_torque) < LOW_TORQUE_BAND (i.e., we are inside the deadzone), we need to use
-// rght_torque*$signed(GAIN_MULT) to form the shaped torque
-assign rght_torque_abs = rght_torque[12] ? -rght_torque : rght_torque;
-assign rght_torque_shaped = rght_torque_abs < LOW_TORQUE_BAND ? (rght_torque * $signed(GAIN_MULT)) 
+// If the abs(rght_torque_pipeline) < LOW_TORQUE_BAND (i.e., we are inside the deadzone), we need to use
+// rght_torque_pipeline*$signed(GAIN_MULT) to form the shaped torque
+assign rght_torque_abs = rght_torque_pipeline[12] ? -rght_torque_pipeline : rght_torque_pipeline;
+assign rght_torque_shaped = rght_torque_abs < LOW_TORQUE_BAND ? (rght_torque_pipeline * $signed(GAIN_MULT)) 
                             : rght_torque_comp;
 
 logic signed [12:0] rght_shaped;

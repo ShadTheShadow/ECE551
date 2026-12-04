@@ -169,6 +169,8 @@ always_comb begin
     ld_SCLK = 0;
     init = 0;
 
+    nxt_state = INIT;
+
     case (state)
 
         WAIT: begin

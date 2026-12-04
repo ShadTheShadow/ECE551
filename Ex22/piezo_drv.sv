@@ -41,7 +41,7 @@ module piezo_drv
     // Signal Definitions
     reg [24:0] note_dur_tmr;
     wire [24:0] note_dur_nxt;
-    wire note_dur_done;
+    wire note_dur_not_done;
 
     reg [25:0] note_freq_tmr;
     wire [25:0] note_freq_tmr_nxt;
@@ -168,7 +168,7 @@ module piezo_drv
             end
             NOTE1 : begin
                 
-                if (~note_dur_done) begin
+                if (note_dur_not_done) begin
 
                     nxt_state = NOTE1;
 
@@ -205,7 +205,7 @@ module piezo_drv
             end
             NOTE2 : begin
                 
-                if (~note_dur_done) begin
+                if (note_dur_not_done) begin
 
                     nxt_state = NOTE2;
 
@@ -241,7 +241,7 @@ module piezo_drv
             end
             NOTE3 : begin
 
-                if (~note_dur_done) begin
+                if (note_dur_not_done) begin
 
                     nxt_state = NOTE3;
 
@@ -279,7 +279,7 @@ module piezo_drv
             end
             NOTE4 : begin
 
-                if (~note_dur_done) begin
+                if (note_dur_not_done) begin
 
                     nxt_state = NOTE4;
 
@@ -308,7 +308,7 @@ module piezo_drv
             end
             NOTE5 : begin
 
-                if (~note_dur_done) begin
+                if (note_dur_not_done) begin
 
                     nxt_state = NOTE5;
 
@@ -338,7 +338,7 @@ module piezo_drv
             end
             NOTE6 : begin
 
-                if (~note_dur_done) begin
+                if (note_dur_not_done) begin
 
                     nxt_state = NOTE6;
 
@@ -405,7 +405,7 @@ generate
 
 endgenerate
 
-assign note_dur_done = ~(|note_dur_tmr);
+assign note_dur_not_done = |note_dur_tmr;
 
 // Note Duration Timer //
 always_ff @(posedge clk or negedge rst_n) begin

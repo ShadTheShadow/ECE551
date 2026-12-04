@@ -1,4 +1,4 @@
-module PID #(parameter fast_sim = 1) (
+module PID #(parameter fast_sim = 0) (
     input logic clk,                        // 50MHz clock
     input logic rst_n,                      // active low asynchronous reset
     input logic vld,                        // High when new inertial sensor reading (ptch) is ready
