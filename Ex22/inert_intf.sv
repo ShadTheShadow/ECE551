@@ -1,7 +1,7 @@
 module inert_intf(clk,rst_n,ptch,ptch_rt,vld,SS_n,SCLK,
                   MOSI,MISO,INT);
  
-  parameter fast_sim = 1;
+  parameter fast_sim = 0;
  
   input wire clk, rst_n;
   input wire MISO;					// SPI input from inertial sensor
