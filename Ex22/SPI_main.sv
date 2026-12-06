@@ -1,289 +1,193 @@
 module SPI_main(
-    input   logic clk,
-    input   logic rst_n,
-    input   logic MISO,
-    input   logic wrt,
-    input   logic [15:0] wrt_data,
-    
-    output  logic done,
-    output  logic SS_n,
-    output  logic SCLK,
-    output  logic MOSI,
-    output  logic [15:0] rd_data
+    input clk,
+    input rst_n,
+    input wrt,
+    input [15:0] wrt_data,
+    input MISO,
+    output reg SS_n,
+    output reg SCLK,
+    output logic MOSI,
+    output [15:0] rd_data,
+    output reg done
 );
 
-// Logic Definition //
+    // FSM control signals
+    logic done15;
+    logic shft;
+    logic shft_imm;
+    logic ld_SCLK;
+    logic init;
+    logic set_done;
+    logic smpl;
+    logic first_shft;
 
-// SCLK signals:
-logic [3:0] SCLK_div, SCLK_nxt; 
-
-// SCLK decode:
-logic smpl;
-logic shft_imm; // FSM input
-
-// Shift Register:
-logic MISO_smpl, MISO_smpl_nxt, init;
-logic [15:0] shft_reg, shft_reg_nxt;
-
-// Front Porch
-logic shft_imm_negedge, shft_imm_old;
-logic [1:0] SCLK_cnt;
-logic fr_porch;
-
-// Bit Counter:
-logic [3:0] bit_ctr, bit_ctr_nxt;
-logic done15; // FSM input
-
-// FSM
-
-typedef enum logic [1:0] {WAIT, INIT, TRANSMIT} state_t;
-localparam SCLK_INIT = 4'b1011;
-state_t state, nxt_state;
-logic set_done, ld_SCLK, shft; // FSM Output
-
-
-// SCLK definition //
-
-assign SCLK_nxt = (ld_SCLK) ? SCLK_INIT : SCLK_div + 1;
-
-always_ff @(posedge clk) begin
-
-    SCLK_div <= SCLK_nxt;
-
-end
-
-// Front Porch Logic
-
-always_ff @(posedge clk) begin
-
-    if (wrt) begin
-
-        SCLK_cnt = 0;
-
-    end else if (SCLK) begin
-
-        SCLK_cnt = SCLK_cnt + 1;
-
-    end
-
-    // else keep value
-
-end
-
-// Front porch after 2 cycles of sh_imm (also sclk)
-assign fr_porch = ~(SCLK_cnt == 2'b1);
-
-// Decode SCLK_div //
-
-assign smpl = &{SCLK_div[3:1], ~SCLK_div[0]}; // at SCLK Rising next clk
-assign shft_imm = &SCLK_div; // at SCLK falling next clk
-
-always_ff @(posedge clk) begin
-
-    SCLK = shft_imm || SS_n;
-
-end
-
-// Shift Register //
-
-assign MISO_smpl_nxt = (smpl) ? MISO : MISO_smpl;
-
-// MISO Sample Register
-always_ff @(posedge clk) begin
-
-    MISO_smpl <= MISO_smpl_nxt;
-
-end
-
-// Shift Register Input Select
-always_comb begin
-
-    casez ({init, shft})
-
-        2'b00: begin // Do not shift, no init
-
-            shft_reg_nxt = shft_reg;
-
-        end
-
-        2'b01: begin // No init, Shift
-
-            shft_reg_nxt = {shft_reg[14:0], MISO_smpl};
-
-        end
-
-        default: begin // Init (2'b1x)
-
-            shft_reg_nxt = wrt_data;
-
-        end
-
-    endcase
-
-end
-
-// Shift Register FF
-always_ff @(posedge clk) begin
-
-    shft_reg <= shft_reg_nxt;
-
-end
-
-assign MOSI = shft_reg[15]; // MSB of shift reg is MOSI
-
-// Bit Counter //
-
-assign bit_ctr_nxt = (init) ? 4'b0000 : (shft) ? bit_ctr + 1 : bit_ctr;
-
-always_ff @(posedge clk) begin
-
-    bit_ctr <= bit_ctr_nxt;
-
-end
-
-assign done15 = &bit_ctr;
-
-// SPI FSM //
-
-// SM FF
-always_ff @(posedge clk) begin
-
-    if (!rst_n) begin
-
-        state <= WAIT;
-
-    end else begin
     
-        state <= nxt_state;
+    logic [3:0] sclk_cnt;
+    logic [3:0] bit_cnt;
 
+    typedef enum logic [1:0] {WAIT, TRANSMIT, FINISH} state_t;
+
+    state_t state, nxt_state;
+
+    //State control
+    always_ff @(posedge clk) begin
+        if (!rst_n)
+            state <= WAIT;
+        else
+            state <= nxt_state;
     end
 
-end
+    //FSM
+    always_comb begin
+        nxt_state = state;
+        init = 1'b0;
+        ld_SCLK = 1'b0; 
+        shft = 1'b0;
+        set_done  = 1'b0;
 
-// SM Logic
-always_comb begin
-
-    // Default to prevent latch
-    set_done = 0;
-    shft = 0;
-    ld_SCLK = 0;
-    init = 0;
-
-    nxt_state = INIT;
-
-    case (state)
-
-        WAIT: begin
-
-            set_done = 1;
-
-            if (wrt) begin
-
-                ld_SCLK = 1;
-                init = 1;
-                nxt_state = INIT;
-
-            end else begin
-
-                nxt_state = WAIT;
-
-            end
-
-        end
-
-        INIT: begin
-
-            if (SS_n) begin
-
-                init = 1;
-
-            end else begin
-                
-                nxt_state = TRANSMIT;
-
-            end
-
-        end
-
-        TRANSMIT: begin
-            
-            if (shft_imm) begin
-
-                shft = 1;
-
-                if (done15) begin
-
-                    set_done = 1;
-                    nxt_state = WAIT;
-
-                end else begin
-
+        case (state)
+            WAIT: begin
+                if (wrt) begin
+                    init = 1'b1;
+                    ld_SCLK = 1'b1;
                     nxt_state = TRANSMIT;
-
                 end
-
-            end else begin
-
-                nxt_state = TRANSMIT;
-
             end
+            TRANSMIT: begin
+                shft = ((sclk_cnt == 4'b1111) && !first_shft) ||
+                        shft_imm;
 
-        end
-
-        default: nxt_state = WAIT;
-
-    endcase
-
-end
-
-// SR-FF for Done
-
-always_ff @(posedge clk) begin
-
-    if (!rst_n) begin
-
-        done <= 0;
-
-    end else begin
-
-        if (init) begin
-
-            done <= 0;
-
-        end else if (set_done) begin
-
-            done <= 1;
-
-        end
-
+                if (done15)
+                    nxt_state = FINISH;
+            end
+            FINISH: begin
+                set_done = 1'b1;
+                nxt_state = WAIT;
+            end
+            default: begin
+                nxt_state = WAIT;
+            end
+        endcase
     end
 
-end
 
-// SR-FF for SS_n
-
-always_ff @(posedge clk) begin
-
-    if (!rst_n) begin
-
-        SS_n <= 1; // Reset to 1
-
-    end else begin
-
-        if (init) begin
-
-            SS_n <= 0; // Init transmission
-
-        end else if (set_done) begin
-
-            SS_n <= 1; // End of transmission
-
+    //Set-done logic
+    always_ff @(posedge clk) begin
+        if (!rst_n) begin
+            done <= 1'b0;
+            SS_n <= 1'b1;
+        end else begin
+            if (init) begin
+                done <= 1'b0;
+                SS_n <= 1'b0;
+            end else if (set_done) begin
+                done <= 1'b1;
+                SS_n <= 1'b1;
+            end
         end
-
     end
 
-end
+    //Front porch logic
+    always_ff @(posedge clk) begin
+        if (!rst_n)
+            first_shft <= 1'b1;
+        else if (init)
+            first_shft <= 1'b1;
+        else if (state == TRANSMIT && sclk_cnt == 4'b1111)
+            first_shft <= 1'b0;
+    end
 
-assign rd_data = shft_reg;
+
+    //SCLK control
+    localparam logic [3:0] sclk_start = 4'b1011;
+
+    logic [3:0] w0;
+
+    assign w0 = ld_SCLK ? sclk_start : (sclk_cnt + 1'b1);
+
+    always_ff @(posedge clk) begin
+        if (!rst_n) begin
+            SCLK <= 1'b1;
+            sclk_cnt <= sclk_start;
+        end
+        else if (ld_SCLK) begin
+            SCLK <= 1'b1;
+            sclk_cnt <= sclk_start;
+        end
+        else if (state == TRANSMIT) begin
+            SCLK <= w0[3];
+            sclk_cnt <= w0;
+        end
+        else begin
+            SCLK <= 1'b1;
+        end
+    end
+
+
+    //assign blocks for smpl and shft_imm signagls
+    assign smpl = (state == TRANSMIT) &&
+                  (sclk_cnt == 4'b0111);
+
+    assign shft_imm = (state == TRANSMIT) &&
+                  (&bit_cnt) &&
+                  (sclk_cnt == 4'b1000);
+
+
+
+    logic MISO_smpl;
+
+    //driving input to MSIO ff
+    always_ff @(posedge clk) begin
+        if (!rst_n)
+            MISO_smpl <= 1'b0;
+        else if (smpl)
+            MISO_smpl <= MISO;
+        else
+            MISO_smpl <= MISO_smpl;
+    end
+
+
+    logic [15:0] shft_reg;
+    logic [15:0] w2;
+
+    //driving input to shft register FF
+    always_comb begin
+        if (init)
+            w2 = wrt_data;
+        else if (shft)
+            w2 = {shft_reg[14:0], MISO_smpl};
+        else
+            w2 = shft_reg;
+    end
+
+    //Shift register ff
+    always_ff @(posedge clk) begin
+        if (!rst_n)
+            shft_reg <= 16'h0000;
+        else
+            shft_reg <= w2;
+    end
+
+    //MOSI drive
+    assign MOSI = shft_reg[15];
+    
+
+    assign rd_data = shft_reg;
+
+
+    logic [3:0] w3, w4;
+
+    //Bit counter
+    assign w3 = shft ? (bit_cnt + 1'b1) : bit_cnt;
+    assign w4 = init ? 4'b0000 : w3;
+
+    always_ff @(posedge clk) begin
+        if (!rst_n)
+            bit_cnt <= 4'b0000;
+        else
+            bit_cnt <= w4;
+    end
+
+    assign done15 = shft && (&bit_cnt);
 
 endmodule

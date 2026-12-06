@@ -6,7 +6,7 @@ Report : timing
         -max_paths 1
 Design : Segway
 Version: Y-2026.03
-Date   : Sat Dec  5 02:37:14 2026
+Date   : Sun Dec  6 14:46:39 2026
 ****************************************
 
 Operating Conditions: tt0p85v25c   Library: saed32rvt_tt0p85v25c
@@ -29,7 +29,7 @@ Wire Load Model Mode: enclosed
   clock network delay (ideal)              0.00       0.00
   iSTR/tmr_reg[0]/CLK (DFFARX1_RVT)        0.00       0.00 r
   iSTR/tmr_reg[0]/QN (DFFARX1_RVT)         0.09       0.09 f
-  U801/Y (AND2X1_RVT)                      0.06       0.14 f
+  U818/Y (AND2X1_RVT)                      0.06       0.14 f
   iSTR/tmr_reg[0]/D (DFFARX1_RVT)          0.01       0.15 f
   data arrival time                                   0.15
 
