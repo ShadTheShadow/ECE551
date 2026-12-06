@@ -36,12 +36,14 @@ set_wire_load_model -name 16000 -library saed32rvt_tt0p85v25c
 set_max_transition 0.10 [current_design]
 
 # Compile
-compile -map_effort high
+compile -area_effort high -boundary_optimization
 
 # flatten hierarchy
 ungroup -all -flatten
-compile -area_effort high
-compile -incremental_mapping -map_effort high
+
+# Compile again
+compile -area_effort high -boundary_optimization
+compile -incremental_mapping -map_effort high -area_effort high
 
 set_fix_hold [get_clocks clk]
 compile -only_hold_time

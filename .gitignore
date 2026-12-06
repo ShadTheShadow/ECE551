@@ -2,4 +2,7 @@
 !.gitignore
 !*.sv
 !*.dc
+!*.vg
+!*.rpt
 !*.mpf
+!*/

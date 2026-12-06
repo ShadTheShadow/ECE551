@@ -45,23 +45,40 @@ assign steer_pot_signed = $signed({1'b0, steer_pot_clipped}) - $signed({1'b0, 12
 // Multiply by 3/16 to form 13-bit sign extended steering term
 // 13-bit range (-2047, 2048) multiplied by 3 -> (-6141, 6144)
 logic signed [14:0] steering_term_mult;
-assign steering_term_mult = steer_pot_signed * 3'sd3;
+assign steering_term_mult = (steer_pot_signed << 1) + steer_pot_signed; // * 3
 // Shift by 4 to get 1/16th of value
 // 10-bit range covers 2^9 (9 bits with 1 bit sign), but scale to 13-bit for steering
-logic signed [12:0] steering_term_div; 
+logic signed [12:0] steering_term_div, steering_term_div_pipeline; 
 assign steering_term_div = steering_term_mult >>> 4; 
 
 // Sign extend PID_ss to 13-bits
-logic signed [12:0] PID_ss_sext;
+logic signed [12:0] PID_ss_sext, PID_ss_sext_pipeline;
 assign PID_ss_sext =  {PID_ss[11], PID_ss};
+
+// Mult/Div, PID_ss Pipeline //
+always_ff @(posedge clk) begin
+
+    if (!rst_n) begin
+
+        steering_term_div_pipeline <= 0;
+        PID_ss_sext_pipeline <= 0;
+
+    end else begin
+
+        steering_term_div_pipeline <= steering_term_div;
+        PID_ss_sext_pipeline <= PID_ss_sext;
+
+    end
+
+end
 
 // Add/subtract steering term conditonally
 logic signed [12:0] lft_torque_pipeline, lft_torque;
 logic signed [12:0] rght_torque_pipeline, rght_torque;
 input en_steer;
 
-assign lft_torque = en_steer ? (PID_ss_sext + steering_term_div) : PID_ss_sext;
-assign rght_torque = en_steer ? (PID_ss_sext - steering_term_div) : PID_ss_sext;
+assign lft_torque = en_steer ? (PID_ss_sext_pipeline + steering_term_div_pipeline) : PID_ss_sext_pipeline;
+assign rght_torque = en_steer ? (PID_ss_sext_pipeline - steering_term_div_pipeline) : PID_ss_sext_pipeline;
 
 // Torque Pipeline //
 

@@ -11,10 +11,10 @@ module inertial_integrator(
     localparam AZ_OFFSET = 16'h00A0; 
 
     logic signed [26:0] ptch_int;           // integrating accumulator 
-    logic signed [15:0] ptch_rt_comp;       // compensated pitch rate
+    logic signed [15:0] ptch_rt_comp, ptch_rt_comp_pipeline;       // compensated pitch rate
     logic signed [15:0] AZ_comp;            // compensateed AZ
     logic signed [25:0] ptch_acc_product;   // pitch wrt the accelerometer is proportional to AZ
-    logic signed [15:0] ptch_acc;           // 
+    logic signed [15:0] ptch_acc, ptch_acc_pipeline;           // 
     logic signed [26:0] fusion_ptch_offset; // fusion correction term
 
     // remove offsets from soldering to platform
@@ -25,15 +25,31 @@ module inertial_integrator(
     assign ptch_acc_product = AZ_comp * $signed(327); // 327 is fudge factor
     assign ptch_acc = {{3{ptch_acc_product[25]}}, ptch_acc_product[25:13]};
 
+    always_ff @(posedge clk) begin
+
+        if (!rst_n) begin
+
+            ptch_acc_pipeline <= 0;
+            ptch_rt_comp_pipeline <= 0;
+
+        end else begin
+
+            ptch_acc_pipeline <= ptch_acc;
+            ptch_rt_comp_pipeline <= ptch_rt_comp;
+
+        end
+
+    end
+
     // compute the fusion correction based on whether ptch_acc > integrated ptch value
-    assign fusion_ptch_offset = (ptch_acc > ptch) ? 27'sd1024 : -27'sd1024;
+    assign fusion_ptch_offset = (ptch_acc_pipeline > ptch) ? 27'sd1024 : -27'sd1024;
 
     // pitch integrating accumulator
     always_ff @(posedge clk, negedge rst_n)
         if (!rst_n)
             ptch_int <= 27'h0000000;
         else if (vld) 
-            ptch_int <= ptch_int - {{11{ptch_rt_comp[15]}}, ptch_rt_comp} + fusion_ptch_offset;
+            ptch_int <= ptch_int - {{11{ptch_rt_comp_pipeline[15]}}, ptch_rt_comp_pipeline} + fusion_ptch_offset;
 
     assign ptch = ptch_int[26:11]; // divide by 2^11
 
