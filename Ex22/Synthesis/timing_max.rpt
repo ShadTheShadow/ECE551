@@ -1,0 +1,89 @@
+ 
+****************************************
+Report : timing
+        -path full
+        -delay max
+        -max_paths 1
+Design : Segway
+Version: Y-2026.03
+Date   : Sat Dec  5 02:37:14 2026
+****************************************
+
+Operating Conditions: tt0p85v25c   Library: saed32rvt_tt0p85v25c
+Wire Load Model Mode: enclosed
+
+  Startpoint: iNEMO/iINT/ptch_int_reg[0]
+              (rising edge-triggered flip-flop clocked by clk)
+  Endpoint: iNEMO/iINT/ptch_int_reg[26]
+            (rising edge-triggered flip-flop clocked by clk)
+  Path Group: clk
+  Path Type: max
+
+  Des/Clust/Port     Wire Load Model       Library
+  ------------------------------------------------
+  Segway             16000                 saed32rvt_tt0p85v25c
+
+  Point                                                   Incr       Path
+  --------------------------------------------------------------------------
+  clock clk (rise edge)                                   0.00       0.00
+  clock network delay (ideal)                             0.00       0.00
+  iNEMO/iINT/ptch_int_reg[0]/CLK (DFFARX1_RVT)            0.00       0.00 r
+  iNEMO/iINT/ptch_int_reg[0]/QN (DFFARX1_RVT)             0.09       0.09 f
+  U2400/Y (INVX0_RVT)                                     0.04       0.13 r
+  U3360/Y (OR2X1_RVT)                                     0.07       0.20 r
+  U3572/CO (FADDX1_RVT)                                   0.12       0.31 r
+  U3471/Y (NAND2X0_RVT)                                   0.05       0.36 f
+  U3472/Y (AND2X1_RVT)                                    0.07       0.43 f
+  U3374/Y (NAND2X0_RVT)                                   0.05       0.47 r
+  U3377/Y (NAND3X0_RVT)                                   0.05       0.52 f
+  U3378/Y (AND3X1_RVT)                                    0.08       0.61 f
+  U3345/Y (AO22X1_RVT)                                    0.07       0.67 f
+  U3258/Y (INVX2_RVT)                                     0.05       0.73 r
+  U3254/Y (AO22X1_RVT)                                    0.08       0.81 r
+  U3257/Y (OA21X1_RVT)                                    0.08       0.89 r
+  U3253/Y (AO21X1_RVT)                                    0.06       0.94 r
+  U2459/Y (NAND2X0_RVT)                                   0.05       1.00 f
+  U2440/Y (NAND3X0_RVT)                                   0.06       1.05 r
+  U2387/Y (AO221X1_RVT)                                   0.10       1.16 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_15/CO (FADDX1_RVT)
+                                                          0.12       1.27 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_16/CO (FADDX1_RVT)
+                                                          0.12       1.39 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_17/CO (FADDX1_RVT)
+                                                          0.12       1.51 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_18/CO (FADDX1_RVT)
+                                                          0.12       1.62 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_19/CO (FADDX1_RVT)
+                                                          0.12       1.74 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_20/CO (FADDX1_RVT)
+                                                          0.12       1.85 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_21/CO (FADDX1_RVT)
+                                                          0.12       1.97 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_22/CO (FADDX1_RVT)
+                                                          0.12       2.09 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_23/CO (FADDX1_RVT)
+                                                          0.12       2.21 r
+  U3113/Y (NAND2X0_RVT)                                   0.05       2.25 f
+  U3110/Y (NAND3X0_RVT)                                   0.06       2.32 r
+  iNEMO/iINT/sub_1_root_sub_0_root_add_52/U2_25/CO (FADDX1_RVT)
+                                                          0.12       2.43 r
+  U3108/Y (XNOR3X1_RVT)                                   0.11       2.54 r
+  U3103/Y (XOR3X2_RVT)                                    0.17       2.72 f
+  U1033/Y (AO22X1_RVT)                                    0.07       2.78 f
+  iNEMO/iINT/ptch_int_reg[26]/D (DFFARX1_RVT)             0.01       2.79 f
+  data arrival time                                                  2.79
+
+  clock clk (rise edge)                                   3.00       3.00
+  clock network delay (ideal)                             0.00       3.00
+  clock uncertainty                                      -0.15       2.85
+  iNEMO/iINT/ptch_int_reg[26]/CLK (DFFARX1_RVT)           0.00       2.85 r
+  library setup time                                     -0.06       2.79
+  data required time                                                 2.79
+  --------------------------------------------------------------------------
+  data required time                                                 2.79
+  data arrival time                                                 -2.79
+  --------------------------------------------------------------------------
+  slack (MET)                                                        0.00
+
+
+1
