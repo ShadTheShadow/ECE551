@@ -21,7 +21,7 @@ reg OVR_I_lft, OVR_I_rght;
 localparam G_CODE = 8'h47;		// 'G' authorisation code
 localparam S_CODE = 8'h53;		// 'S' phone disconnected
 localparam JUNK_CODE = 8'h41;	// 'A' junk byte
-localparam RIDER_WT = 12'h300; 	// load on each cell with rider on TODO subject to change given steer_en
+localparam RIDER_WT = 12'h300; 	// load on each cell with rider
 localparam LEAN = 16'sh0FFF; 	// maximum lean allowed
 localparam THETA_SETTLED = 500;	// value sits above theta settling values as a check
 localparam MAX_UPDATES = 1000;  // timeout for however many updates to theta
